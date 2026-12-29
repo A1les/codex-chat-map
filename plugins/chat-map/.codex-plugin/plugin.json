@@ -1,0 +1,21 @@
+{
+  "name": "chat-map",
+  "version": "0.9.0",
+  "description": "Map Codex conversations, trace forks, and find the files each chat delivered. / 在画布上梳理 Codex 聊天、分支与交付文件。",
+  "author": {
+    "name": "A1les & OpenAI Codex"
+  },
+  "mcpServers": "./.mcp.json",
+  "requires_local_executor": true,
+  "interface": {
+    "displayName": "Chat Map · 聊天地图",
+    "shortDescription": "Trace a project across Codex chats. / 按项目查看聊天脉络。",
+    "longDescription": "Explore sessions on a canvas. Follow forks, inspect outputs, and request summaries with your choice of model. / 在画布上追踪分支、查看产出，自选模型生成摘要。",
+    "developerName": "A1les & OpenAI Codex",
+    "category": "Productivity",
+    "capabilities": [
+      "Read",
+      "Write"
+    ]
+  }
+}

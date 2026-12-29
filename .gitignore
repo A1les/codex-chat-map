@@ -1,0 +1,16 @@
+node_modules/
+plugins/*/dist/
+output/
+.local-marketplace/
+.env
+.env.*
+*.sqlite*
+*.log
+*.zip
+*.tgz
+*.tmp
+*.bak
+.codex/
+.playwright-cli/
+.DS_Store
+Thumbs.db

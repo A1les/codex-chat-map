@@ -1,0 +1,31 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Chat Map · Demo</title>
+  <style>
+    :root{color-scheme:dark;--base:light-dark(#fff,#181818);--ink:light-dark(#171717,#f3f3f3);--muted:light-dark(#666,#aaa);--line:light-dark(#0002,#fff2);font:14px/1.5 system-ui,sans-serif;color:var(--ink);background:var(--base)}
+    *{box-sizing:border-box}body{margin:0;height:100dvh;display:flex;flex-direction:column}
+    header,nav,.row{display:flex;align-items:center;gap:12px}header{height:40px;flex:none;padding:0 18px;background:light-dark(#f7f7f8,#202020);border-bottom:1px solid var(--line);font-size:13px}
+    strong{font-weight:600}#notice{color:var(--muted)}nav{margin-left:auto;gap:6px}
+    button,a{font:inherit;color:inherit;border:0;cursor:pointer;text-decoration:none;background:none;padding:4px 8px;border-radius:6px}
+    button:hover,a:hover,button[aria-pressed=true]{background:var(--line)}
+    iframe{display:block;width:100%;flex:1;border:0;min-height:0}
+    dialog{width:min(660px,94vw);max-height:88dvh;background:var(--base);color:inherit;border:1px solid var(--line);border-radius:16px;padding:18px;box-shadow:0 15px 60px #0004}
+    dialog::backdrop{background:#0005;backdrop-filter:blur(3px)}#close-preview{margin-left:auto;font-size:18px;padding:0 8px}
+    #sample{margin-top:14px}pre{overflow:auto;max-height:50vh;font:13px/1.7 monospace}p{white-space:pre-wrap}
+    svg{border-radius:10px;display:block;width:100%;background:#0c1626;color:#cad9eb}
+    circle[tabindex]{cursor:pointer}circle[tabindex]:hover,circle[tabindex]:focus-visible{outline:none;stroke:#71d5ff;stroke-width:2}
+    .controls{justify-content:space-between;font-size:13px;flex-wrap:wrap;gap:8px;margin-top:12px}
+    .controls button{border:1px solid var(--line)}.caption{font-size:12px;color:var(--muted);margin:12px 0 0}
+    @media(max-width:660px){header{padding:0 8px;gap:5px;font-size:12px}#notice{display:none}nav{gap:1px}}
+  </style>
+</head>
+<body>
+  <header><strong id="name">Chat Map · Demo</strong><span id="notice"></span><nav><a id="language"></a><button id="reset"></button></nav></header>
+  <iframe title="Chat Map"></iframe>
+  <dialog><div class="row"><strong id="subject"></strong><button id="close-preview">×</button></div><div id="sample"></div><p class="caption"></p></dialog>
+  <script type="module" src="/demo.mjs"></script>
+</body>
+</html>
