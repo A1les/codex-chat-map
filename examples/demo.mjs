@@ -2,7 +2,7 @@ import { mergeLayouts } from '../src/merge.mjs';
 import { showFile, showChat } from './preview.mjs';
 
 const params = new URLSearchParams(location.search);
-const lang = params.get('lang') === 'zh' ? 'zh' : 'en';
+const lang = /^zh(?:-|$)/i.test(params.get('lang') || navigator.language) ? 'zh' : 'en';
 const theme = params.get('theme') === 'light' ? 'light' : 'dark';
 const t = (en, zh) => (lang === 'zh' ? zh : en);
 const frame = document.querySelector('iframe');
@@ -13,7 +13,7 @@ document.title = t('Chat Map · Demo', '聊天地图 · 演示');
 label('#name', document.title);
 label(
   '#notice',
-  t('Fictional chats and files · Edits stay in this tab', '虚构聊天和文件 · 编辑仅在当前页面有效'),
+  t('Try “Stack the blocks” → “Stacking replay”', '试一试，点开「调试积木叠放」→「叠放回放」'),
 );
 label('#reset', t('Reset', '重置'));
 label('#language', t('简体中文', 'English'));
@@ -25,8 +25,8 @@ document.querySelector('#close-preview').onclick = () => document.querySelector(
 label(
   '.caption',
   t(
-    'Sample preview · This demo never opens local files or connects to Codex.',
-    '示例预览 · 本演示不会访问本机文件或连接 Codex。',
+    'LanderPi · 3D simulation with Hiwonder models. Fictional chats and files.',
+    'LanderPi · 使用 Hiwonder 模型的三维仿真。聊天与文件均为虚构。',
   ),
 );
 

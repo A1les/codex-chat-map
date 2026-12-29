@@ -1,6 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { nightSky } from '../examples/night-sky.mjs';
+import { robotProject } from '../examples/robot.mjs';
+import { readFileSync } from 'node:fs';
 import { validateLayout } from '../src/store.mjs';
 import { extractInsight, safeText } from '../src/insights.mjs';
 import { artifactAction } from '../src/artifacts.mjs';
@@ -8,13 +9,25 @@ import { fileURLToPath } from 'node:url';
 
 test('the demo is bilingual, self-contained, and keeps native forks apart from cited links', () => {
   for (const lang of ['en', 'zh']) {
-    const fixture = nightSky(lang);
+    const fixture = robotProject(lang);
     validateLayout(fixture.layout);
     assert.equal(fixture.chats.length, 6);
-    assert.equal(fixture.chats.find((t) => t.id === 'map').forkedFromId, 'review');
-    assert.equal(fixture.layout.annotations.map.analysis.language, lang);
-    const board = fixture.layout.boards['section:night-sky'];
-    assert.ok(Object.values(board.edges).some((e) => e.from === 'chat:clean' && e.to === 'chat:map'));
+    assert.equal(fixture.chats.find((t) => t.id === 'stack').forkedFromId, 'grip');
+    assert.equal(fixture.layout.annotations.stack.analysis.language, lang);
+    const board = fixture.layout.boards['section:robot'];
+    const link = Object.values(board.edges).find(
+      (e) => e.from === 'chat:target' && e.to === 'chat:stack',
+    );
+    assert.deepEqual(link.turnIds, ['stack-2']);
+    const rounds = fixture.transcripts.stack.rounds;
+    assert.deepEqual(
+      rounds.map((r) => r.inherited),
+      [true, false, false],
+    );
+    assert.deepEqual(
+      rounds.map((r) => fixture.layout.turnSummaries[r.id].artifacts[0].target),
+      ['demo/grip.webp', 'demo/first-try.webp', 'demo/replay.html'],
+    );
     assert.ok(
       Object.values(fixture.layout.annotations)
         .flatMap((a) => a.artifacts)
@@ -22,7 +35,21 @@ test('the demo is bilingual, self-contained, and keeps native forks apart from c
     );
     assert.equal(Object.keys(fixture.layout.autoSummaries).length, 0);
   }
-  assert.notEqual(nightSky('zh').chats[0].sectionName, nightSky('en').chats[0].sectionName);
+  assert.notEqual(robotProject('zh').chats[0].sectionName, robotProject('en').chats[0].sectionName);
+});
+
+test('the LanderPi clip, renders and model credits ship with the example', () => {
+  const credits = readFileSync(new URL('../examples/media/NOTICE.md', import.meta.url), 'utf8');
+  assert.match(credits, /Copyright \(c\) 2026 Hiwonder/);
+  for (const [file, mime] of [
+    ['first-try.webp', 'image/webp'],
+    ['grip.webp', 'image/webp'],
+    ['stack.mp4', 'video/mp4'],
+  ]) {
+    const media = readFileSync(new URL('../examples/media/' + file, import.meta.url));
+    if (mime === 'video/mp4') assert.equal(media.toString('ascii', 4, 8), 'ftyp');
+    else assert.equal(media.toString('ascii', 8, 12), 'WEBP');
+  }
 });
 
 test('English links, signed URL redaction and planned files', () => {

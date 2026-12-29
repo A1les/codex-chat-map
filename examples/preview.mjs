@@ -1,298 +1,198 @@
-// All examples, including the table and map, use the same fictional observations.
-const groups = [
-  {
-    name: ['North Kite', '北鸢座'],
-    label: [98, 35],
-    points: [
-      [109, 62],
-      [164, 104],
-      [126, 149],
-      [63, 125],
-      [110, 188],
-      [132, 224],
-      [109, 264],
-    ],
-    lines: [
-      [0, 1, 2, 3, 0],
-      [2, 4, 5, 6],
-    ],
-  },
-  {
-    name: ['River Swan', '银天鹅座'],
-    label: [283, 228],
-    points: [
-      [199, 127],
-      [248, 137],
-      [281, 184],
-      [342, 168],
-      [390, 120],
-      [294, 103],
-      [337, 68],
-    ],
-    lines: [
-      [0, 1, 2, 3, 4],
-      [2, 5, 6],
-    ],
-  },
-  {
-    name: ['Amber Lantern', '琥珀灯座'],
-    label: [485, 65],
-    points: [
-      [506, 93],
-      [461, 129],
-      [456, 195],
-      [490, 224],
-      [546, 191],
-      [551, 136],
-      [479, 273],
-    ],
-    lines: [
-      [0, 1, 2, 3, 4, 5, 0],
-      [3, 6],
-    ],
-  },
-];
-
-// Fixed geometry for the bright stars. Keep the dim stars scattered,
-// clear of the labels, and far enough apart to select individually.
-function catalog() {
-  const points = groups.flatMap((g) => g.points);
-  let seed = 37;
-  const random = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
-  while (points.length < 84) {
-    const x = Math.round(16 + 578 * random()),
-      y = Math.round(15 + 300 * random());
-    if (groups.some(({ label: [cx, cy] }) => Math.abs(cx - x) < 60 && Math.abs(cy - y) < 18)) continue;
-    if (points.every(([cx, cy]) => Math.hypot(cx - x, cy - y) > 24)) points.push([x, y]);
-  }
-  return points.map(([x, y], i) => ({
-    id: 'NS-' + String(i + 1).padStart(2, '0'),
-    x,
-    y,
-    magnitude: (i < 21 ? 0.5 + random() * 1.9 : 2.5 + random() * 3.9).toFixed(1),
-  }));
-}
-const stars = catalog();
-const nights = [
-  stars.slice(0, 28),
-  [...stars.slice(0, 6), ...stars.slice(28, 58)],
-  [...stars.slice(28, 34), ...stars.slice(58)],
-];
-const bright = (s) => Number(s.magnitude) < 2.5;
-const dialog = document.querySelector('dialog');
-const panel = document.querySelector('#sample');
+const dialog = document.querySelector('dialog'),
+  panel = document.querySelector('#sample');
+let stop = null;
 function start(title) {
+  stop?.();
+  stop = null;
   document.querySelector('#subject').textContent = title;
   panel.replaceChildren();
   dialog.showModal();
 }
-function add(tag, text) {
-  const node = document.createElement(tag);
-  if (text) node.textContent = text;
-  panel.append(node);
-  return node;
+dialog.addEventListener('close', () => {
+  stop?.();
+  stop = null;
+});
+function add(tag, text, parent = panel, cls = '') {
+  const el = document.createElement(tag);
+  if (text) el.textContent = text;
+  if (cls) el.className = cls;
+  parent.append(el);
+  return el;
 }
-function svg(tag, attrs, parent, text) {
-  const node = document.createElementNS('http://www.w3.org/2000/svg', tag);
-  for (const [key, value] of Object.entries(attrs)) node.setAttribute(key, value);
-  if (text) node.textContent = text;
-  parent.append(node);
-  return node;
+
+function overhead(t, mark) {
+  const canvas = add('canvas');
+  canvas.width = 1560;
+  canvas.height = 600;
+  canvas.setAttribute('role', 'img');
+  canvas.setAttribute('aria-label', t('Overhead view of two blocks', '两块积木的俯视图'));
+  const c = canvas.getContext('2d');
+  c.scale(2, 2);
+  c.fillStyle = '#eff4f9';
+  c.fillRect(0, 0, 780, 300);
+  c.fillStyle = '#dae4ed';
+  for (let x = 0; x < 780; x += 32) c.fillRect(x, 0, 1, 300);
+  for (let y = 0; y < 300; y += 32) c.fillRect(0, y, 780, 1);
+  for (const [x, red] of [
+    [245, true],
+    [535, false],
+  ]) {
+    c.fillStyle = red ? '#e54b45' : '#317ce5';
+    c.beginPath();
+    c.roundRect(x - 54, 80, 108, 108, 7);
+    c.fill();
+    c.font = '600 19px system-ui,sans-serif';
+    c.textAlign = 'center';
+    c.fillStyle = '#30425a';
+    c.fillText(red ? t('Pick up', '抓取红块') : t('Place here', '蓝块落点'), x, 242);
+  }
+  if (mark) {
+    c.setLineDash([7, 6]);
+    c.strokeStyle = '#15294c';
+    c.lineWidth = 2;
+    c.beginPath();
+    c.moveTo(435, 134);
+    c.lineTo(635, 134);
+    c.moveTo(535, 38);
+    c.lineTo(535, 211);
+    c.stroke();
+    c.beginPath();
+    c.arc(535, 134, 7, 0, 2 * Math.PI);
+    c.fillStyle = '#fff';
+    c.fill();
+  }
 }
-function sky(t, interactive) {
-  const scene = svg(
-    'svg',
-    { viewBox: '0 0 610 330', 'aria-label': t('Fictional star map', '虚构星图') },
-    panel,
+
+const asset = (name) => globalThis.chatMapExample?.media?.[name] || '/media/' + name;
+
+function replay(t) {
+  const video = add('video');
+  video.muted = true;
+  video.playsInline = true;
+  video.preload = 'auto';
+  video.setAttribute(
+    'aria-label',
+    t('LanderPi 3D simulation of a red block being stacked on blue', 'LanderPi 红块叠蓝块三维仿真'),
   );
-  const defs = svg('defs', {}, scene);
-  function glow(id, color, strength) {
-    const gradient = svg('radialGradient', { id }, defs);
-    for (const [offset, opacity] of [
-      [0, strength],
-      [0.4, strength * 0.35],
-      [1, 0],
-    ])
-      svg('stop', { offset, 'stop-color': color, 'stop-opacity': opacity }, gradient);
-  }
-  glow('nebula', '#355884', 0.65);
-  glow('dust', '#615388', 0.4);
-  glow('light', '#ffd998', 0.46);
-  svg('rect', { width: 610, height: 330, fill: '#091324' }, scene);
-  svg(
-    'ellipse',
-    { cx: 287, cy: 147, rx: 450, ry: 123, transform: 'rotate(-26 287 147)', fill: 'url(#nebula)' },
-    scene,
-  );
-  svg('ellipse', { cx: 451, cy: 71, rx: 263, ry: 145, fill: 'url(#dust)' }, scene);
-  for (const r of [332, 411, 490, 569]) {
-    svg(
-      'circle',
-      { cx: 93, cy: -271, r, fill: 'none', stroke: '#adcfed', 'stroke-width': 0.7, opacity: 0.11 },
-      scene,
-    );
-  }
-  for (const group of groups) {
-    for (const line of group.lines) {
-      svg(
-        'polyline',
-        {
-          points: line.map((i) => group.points[i].join(',')).join(' '),
-          fill: 'none',
-          stroke: '#abc9e2',
-          'stroke-width': 1.1,
-          opacity: 0.7,
-        },
-        scene,
-      );
-    }
-    const [x, y] = group.label;
-    svg(
-      'text',
-      { x, y, 'text-anchor': 'middle', 'font-size': 13, 'letter-spacing': 0.8, fill: '#dae5f2' },
-      scene,
-      t(...group.name),
-    );
-  }
-  const dots = svg('g', {}, scene);
-  const controls = add('div');
-  controls.className = 'row controls';
-  const info = document.createElement('span');
-  info.setAttribute('aria-live', 'polite');
-  controls.append(info);
-  const filter = document.createElement('button');
-  filter.id = 'bright-stars';
-  if (interactive) controls.append(filter);
-  let onlyBright = false;
-  function draw() {
-    dots.replaceChildren();
-    const selected = onlyBright ? stars.filter(bright) : stars;
-    filter.textContent = onlyBright
-      ? t('Show all stars', '显示全部星体')
-      : t('Bright stars only', '只看亮星');
-    filter.setAttribute('aria-pressed', String(onlyBright));
-    info.textContent =
-      selected.length +
-      t(' stars', ' 颗星') +
-      (interactive ? t(' · Select a star for details', ' · 点选星体查看详情') : '');
-    let last;
-    for (const s of selected) {
-      const pos = { cx: s.x, cy: s.y };
-      if (bright(s)) {
-        const radius = 4.4 - 0.94 * s.magnitude;
-        svg('circle', { ...pos, r: radius * 4.5, fill: 'url(#light)' }, dots);
-        svg('circle', { ...pos, r: radius, fill: '#ffe0a6' }, dots);
-        svg('circle', { ...pos, r: radius * 0.5, fill: '#fff9e4' }, dots);
-      } else {
-        svg(
-          'circle',
-          { ...pos, r: 2.15 - s.magnitude * 0.2, fill: '#ccdeff', opacity: 1.22 - s.magnitude * 0.13 },
-          dots,
-        );
-      }
-      if (!interactive) continue;
-      const hit = svg(
-        'circle',
-        { ...pos, r: 11, fill: 'transparent', role: 'button', tabindex: 0, 'aria-label': s.id },
-        dots,
-      );
-      hit.onclick = () => {
-        last?.removeAttribute('stroke');
-        last = hit;
-        hit.setAttribute('stroke', '#71d5ff');
-        info.textContent = s.id + t(' · Magnitude ', ' · 星等 ') + s.magnitude;
-      };
-      hit.onkeydown = (e) => {
-        if (['Enter', ' '].includes(e.key)) {
-          e.preventDefault();
-          hit.onclick();
-        }
-      };
+  video.src = asset('stack.mp4');
+  const durationMs = 5600;
+  const footer = add('div', null, panel, 'controls');
+  const play = add('button', '', footer);
+  play.id = 'play-motion';
+  const scrub = add('input', null, footer);
+  scrub.type = 'range';
+  scrub.min = 0;
+  scrub.max = durationMs;
+  scrub.step = 1;
+  scrub.id = 'timeline';
+  scrub.setAttribute('aria-label', t('Replay position', '回放进度'));
+  const status = add('strong', '', footer);
+  status.id = 'stage';
+  status.setAttribute('aria-live', 'polite');
+  const phases = [
+    t('Grip red', '夹紧红块'),
+    t('Lift', '竖直提起'),
+    t('Align', '移动对齐'),
+    t('Lower', '缓慢下放'),
+    t('Release', '松开夹爪'),
+    t('Red on blue', '红块已叠好'),
+  ];
+
+  let lastPhase = -1,
+    raf = 0;
+  function render() {
+    const ms = video.ended ? durationMs : Math.round(video.currentTime * 1000);
+    scrub.value = ms;
+    const phase = [1232, 2324, 3612, 4424, 5544].filter((limit) => ms >= limit).length;
+    if (phase !== lastPhase) {
+      status.textContent = phases[phase];
+      lastPhase = phase;
+      scrub.setAttribute('aria-valuetext', phases[phase]);
     }
   }
-  filter.onclick = () => {
-    onlyBright = !onlyBright;
-    draw();
+  function pause() {
+    video.pause();
+    cancelAnimationFrame(raf);
+    render();
+    play.textContent =
+      Number(scrub.value) === durationMs
+        ? t('Replay', '重播')
+        : Number(scrub.value) === 0
+          ? t('Play', '播放')
+          : t('Resume', '继续');
+  }
+  function tick() {
+    render();
+    if (!video.paused && dialog.open) raf = requestAnimationFrame(tick);
+  }
+  function startPlay() {
+    if (Number(scrub.value) === durationMs) video.currentTime = 0;
+    video
+      .play()
+      .then(() => {
+        if (video.paused || !dialog.open) return;
+        play.textContent = t('Pause', '暂停');
+        tick();
+      })
+      .catch(pause);
+  }
+  video.onended = pause;
+  video.ontimeupdate = render;
+  video.onerror = () => {
+    play.disabled = scrub.disabled = true;
+    status.textContent = t('Cannot play this MP4', '无法播放此 MP4');
   };
-  draw();
+  play.onclick = () => (video.paused ? startPlay() : pause());
+  scrub.oninput = () => {
+    video.currentTime = Number(scrub.value) / 1000;
+    pause();
+  };
+  stop = pause;
+  render();
+  pause();
+  if (!matchMedia('(prefers-reduced-motion: reduce)').matches) startPlay();
 }
-function chart(t) {
-  const scene = svg(
-    'svg',
-    { viewBox: '0 0 610 290', 'aria-label': t('Sightings by night', '各晚观测次数') },
-    panel,
-  );
-  for (const [i, night] of nights.entries()) {
-    const x = 66 + i * 180,
-      h = night.length * 5;
-    svg(
-      'rect',
-      { x, y: 240 - h, width: 118, height: h, rx: 7, fill: i === 1 ? '#fed794' : '#8cb7e8' },
-      scene,
-    );
-    svg(
-      'text',
-      { x: x + 59, y: 230 - h, 'text-anchor': 'middle', fill: 'currentColor' },
-      scene,
-      String(night.length),
-    );
-    svg(
-      'text',
-      { x: x + 59, y: 270, 'text-anchor': 'middle', fill: 'currentColor' },
-      scene,
-      t('Night ' + (i + 1), '第 ' + (i + 1) + ' 晚'),
-    );
-  }
-}
+
 export function showFile(file, t) {
   start(file.label + ' · ' + file.target.split('/').pop());
   switch (file.target) {
-    case 'demo/atlas.html':
-      sky(t, true);
+    case 'demo/replay.html':
+      replay(t);
       break;
-    case 'demo/sky.svg':
-      sky(t, false);
-      break;
-    case 'demo/nights.svg':
-      chart(t);
-      break;
-    case 'demo/guide.html':
-      sky(t, false);
-      add(
-        'p',
-        t(
-          'Start with the 21 golden dots. They mark the brightest objects in the atlas. Bigger dots indicate brighter stars.',
-          '先找到 21 颗金色亮星。圆点越大，星体越亮。',
-        ),
-      );
-      add(
-        'p',
-        t(
-          'Use a dark background. Select one star at a time to reveal its label.',
-          '使用暗色背景，每次只查看一颗星的标签。',
-        ),
-      );
-      break;
-    case 'demo/notes.md':
+    case 'demo/first-try.webp':
+    case 'demo/grip.webp': {
+      const pic = add('img');
+      pic.alt = file.evidence;
+      pic.src = asset(file.target.split('/').pop());
       add('p', file.evidence);
       break;
-    case 'demo/stars.csv':
+    }
+    case 'demo/camera.svg':
+    case 'demo/target.svg':
+      overhead(t, file.target === 'demo/target.svg');
+      add('p', file.evidence);
+      break;
+    case 'demo/labels.csv':
       add(
         'pre',
-        ['id,x,y,magnitude', ...stars.map((s) => [s.id, s.x, s.y, s.magnitude].join(','))].join('\n'),
+        t(
+          'color,position,role\nred,left,pick\nblue,right,support',
+          '颜色,位置,用途\n红色,左侧,抓取\n蓝色,右侧,底座',
+        ),
       );
       break;
-    case 'demo/sightings.csv':
+    case 'demo/walkthrough.md':
+      add('strong', t('From a test lift to a stack', '从试抓到叠放'));
       add(
-        'pre',
-        [
-          'night,id,x,y,magnitude',
-          ...nights.flatMap((night, i) =>
-            night.map((s) => [i + 1, s.id, s.x, s.y, s.magnitude].join(',')),
-          ),
-        ].join('\n'),
+        'p',
+        t(
+          '1. Grip the red block and lift it.\n2. Move over the center of the blue block.\n3. Lower the red block until the two faces touch.\n4. Open the gripper and retract.',
+          '1. 夹紧红块，竖直提起。\n2. 移到蓝块中心正上方。\n3. 缓慢下放，让两块积木接触。\n4. 松开夹爪并抬起。',
+        ),
       );
       break;
+    default:
+      add('p', file.evidence || file.label);
   }
 }
 export function showChat(chat, rounds, t) {

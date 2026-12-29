@@ -2,19 +2,21 @@
 
 **English** · [简体中文](README.zh-CN.md)　|　[Download the plugin](https://github.com/A1les/codex-chat-map/releases/latest/download/chat-map-plugin.zip) · [Try the offline demo](https://github.com/A1les/codex-chat-map/releases/latest/download/chat-map-demo.html) · [Releases](https://github.com/A1les/codex-chat-map/releases)
 
-Find the chat that made a file, see where it branched off, and follow the work that used it next. Chat Map gives each conversation in a Codex section or project a card. The card shows the outcome. Open it to trace individual turns and their files.
+**Which chat saved the replay of the robot arm stacking the red block on the blue one?**
 
-![Six chats in Night Sky Atlas. Follow a fork, open a chat's output and filter the star map.](docs/chat-map-en.gif)
+Chat Map turns a Codex section or project into a canvas. Each card represents one conversation. Follow a link to find the chat, then open its card to see each turn and the file it produced.
 
-## Try it in a minute
+![Follow the gripper test to the stacking chat, inspect the missed placement and open a replay of the corrected motion.](docs/chat-map-en.gif)
 
-Download the [standalone HTML demo](https://github.com/A1les/codex-chat-map/releases/latest/download/chat-map-demo.html) and open the saved file in a browser. It works offline with six fictional chats, sample summaries and simulated controls. It has no access to your Codex profile. Reload to reset your edits.
+## Find a file in the demo
 
-1. Find **Build the sky map**. Its **Fork** line leads back to **Review field notes**, where the club discussed reading charts in the dark.
-2. Follow the **Stars** link to **Match repeated stars**. That chat supplied the catalog. The two lines answer different questions about the same map.
-3. Click **Build the sky map** and open **Explore the atlas** in the details panel. Select **Bright stars only** to go from 84 stars to 21, then click a star for its brightness.
+The GIF loops automatically. To try it yourself, download the [offline demo](https://github.com/A1les/codex-chat-map/releases/latest/download/chat-map-demo.html) and open the saved HTML file in a browser. The demo follows your browser language. Switch languages in the top right corner.
 
-Why does **Compare nights** still show 96 sightings? The chart counts every observation across three nights. The map plots each star once. You can follow both decisions back to the same observing log.
+1. **Find the chat.** On the **Mobile robot arm** canvas, follow the **Fork** line from **Test the gripper** to **Stack the blocks**. The fork shows where the conversation started. The **Center** link from **Mark the blue center** shows which result informed the fix.
+2. **Compare attempts.** Open **Stack the blocks**. The **Turns** panel shows the newest turn first. Scroll to **First attempt** and open `first-try.webp`. The red block landed to the left of the blue one.
+3. **Open the final result.** Close the image and click **Stacking replay** in the turn above it. In `replay.html`, the gripper lifts the red block, lines it up with the blue one, lowers it and lets go. Pause, scrub or replay the motion.
+
+All six chats and their files are fictional. The 3D replay uses [Hiwonder’s LanderPi model](examples/media/NOTICE.md) with Mecanum wheels and an illustrative motion sequence. It contains no real robot footage. The demo runs offline, uses prepared summaries and has no access to your Codex profile. Reload to reset edits.
 
 ## Install the plugin
 

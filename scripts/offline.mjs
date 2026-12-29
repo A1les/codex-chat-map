@@ -3,7 +3,7 @@ import { build } from 'esbuild';
 import { mkdir, readFile, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { nightSky } from '../examples/night-sky.mjs';
+import { robotProject } from '../examples/robot.mjs';
 
 const root = fileURLToPath(new URL('../', import.meta.url));
 const read = (name) => readFile(join(root, name), 'utf8');
@@ -22,10 +22,18 @@ const [shell, ui, licenses, host] = await Promise.all([
     charset: 'utf8',
   }),
 ]);
-const demo = { ui, zh: nightSky('zh'), en: nightSky('en') };
+const media = {};
+for (const name of ['first-try.webp', 'grip.webp', 'stack.mp4']) {
+  const mime = name.endsWith('.mp4') ? 'video/mp4' : 'image/webp';
+  media[name] =
+    'data:' + mime + ';base64,' + (await readFile(join(root, 'examples', 'media', name), 'base64'));
+}
+const demo = { ui, media, zh: robotProject('zh'), en: robotProject('en') };
 const script = 'globalThis.chatMapExample=' + JSON.stringify(demo) + ';\n' + host.outputFiles[0].text;
 const escape = (s) => s.replaceAll('&', '&amp;').replaceAll('<', '&lt;');
-const credits = escape((await read('LICENSE')) + '\n\n' + licenses);
+const credits = escape(
+  (await read('LICENSE')) + '\n\n' + (await read('examples/media/NOTICE.md')) + '\n\n' + licenses,
+);
 const html = shell.replace(
   /<script\s+type="module"\s+src="\.?\/demo\.mjs"\s*><\/script>/,
   () =>

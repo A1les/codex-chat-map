@@ -12,8 +12,8 @@ import { collectRounds, detailedWorker } from './section-design.mjs';
 import { savedCatalog } from './saved-catalog.mjs';
 import { listSummaryModels, resolveSummaryModel } from './summary-models.mjs';
 
-const URI = 'ui://chat-map/canvas-0.9.0.html';
-const server = new McpServer({ name: 'Chat Map', version: '0.9.0' });
+const URI = 'ui://chat-map/canvas-0.9.1.html';
+const server = new McpServer({ name: 'Chat Map', version: '0.9.1' });
 const store = createStore();
 const previous = store.read();
 if (previous.layout.canvasVersion !== 4) {

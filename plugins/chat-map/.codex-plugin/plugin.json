@@ -1,6 +1,6 @@
 {
   "name": "chat-map",
-  "version": "0.9.0",
+  "version": "0.9.1",
   "description": "Map Codex conversations, trace forks, and find the files each chat delivered. / 在画布上梳理 Codex 聊天、分支与交付文件。",
   "author": {
     "name": "A1les & OpenAI Codex"

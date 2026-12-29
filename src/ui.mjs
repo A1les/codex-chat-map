@@ -38,9 +38,9 @@ import {
 import { savedCatalog } from './saved-catalog.mjs';
 import { fillModelMenu } from './model-menu.mjs';
 
-const app = new App({ name: 'Chat Map', version: '0.9.0' }, {});
+const app = new App({ name: 'Chat Map', version: '0.9.1' }, {});
 const root = document.getElementById('app');
-root.dataset.version = '0.9.0';
+root.dataset.version = '0.9.1';
 function updateLabels() {
   document.documentElement.lang = language() === 'zh' ? 'zh-CN' : 'en';
   document.title = tr('聊天地图');

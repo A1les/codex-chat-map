@@ -97,7 +97,7 @@ export async function withAppServer(action, { signal, modelOnly = false, languag
   if (signal?.aborted) abort();
   try {
     await rpc('initialize', {
-      clientInfo: { name: 'chat_map', version: '0.9.0' },
+      clientInfo: { name: 'chat_map', version: '0.9.1' },
       capabilities: { experimentalApi: true },
     });
     child.stdin.write('{"method":"initialized"}\n');

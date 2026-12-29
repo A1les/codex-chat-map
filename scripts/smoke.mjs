@@ -10,6 +10,10 @@ import { StdioClientTransport } from '@modelcontextprotocol/sdk/client/stdio.js'
 const root = fileURLToPath(new URL('../', import.meta.url));
 const json = async (file) => JSON.parse(await readFile(join(root, file), 'utf8'));
 const pkg = await json('package.json');
+const offline = await readFile(join(root, 'output/chat-map-demo.html'), 'utf8');
+assert.match(offline, /Copyright \(c\) 2026 Hiwonder/);
+assert.match(offline, /data:video\/mp4;base64,/);
+assert.equal(offline.match(/data:image\/webp;base64,/g)?.length, 2);
 const manifest = await json('plugins/chat-map/.codex-plugin/plugin.json');
 assert.equal(manifest.version, pkg.version);
 const dir = await mkdtemp(join(tmpdir(), 'chat-map-smoke-'));
