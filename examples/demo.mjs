@@ -49,16 +49,16 @@ const { transcripts, ...sample } = embedded
 const before = document.querySelector('#before');
 const toggle = document.querySelector('#toggle');
 label('#project span', sample.chats[0].sectionName);
-label('#eyebrow', t('A week later · 9 chats, one project', '一周后 · 同一项目，9 个聊天'));
-label('#problem h1', t('How long did it take to pick up the red block?', '抓红块用了多久？'));
+label('#eyebrow', t('One project · 11 chats', '一个项目 · 11 个聊天'));
+label('#problem h1', t('What did we build?', '这个项目都做了什么？'));
 label(
   '#hint',
   t(
-    'You remember measuring it. Was it in “Try again”, “Keep going” or another chat?',
-    '记得上周测过，可哪条聊天里有结果？',
+    'Follow the gripper test to its fork, or open a one-off question about fan noise.',
+    '试抓是怎样发展到叠放的？风扇噪声的排查又在哪个聊天里？',
   ),
 );
-label('#start', t('See these chats on a map  →', '把这些聊天放到地图上  →'));
+label('#start', t('View the project tree  →', '查看分区结构  →'));
 for (const chat of [...sample.chats].sort((a, b) => b.updatedAt - a.updatedAt)) {
   const row = document.createElement('button');
   row.dataset.original = chat.id;
@@ -76,8 +76,8 @@ function showMap(active) {
     '#notice',
     active
       ? t(
-          'Sample data · Search “red block time” or explore a branch',
-          '虚构数据 · 试搜「红块 耗时」，也可以沿分支找',
+          'Fictional project · Follow a fork or open a one-off chat',
+          '虚构项目 · 展开分支，或直接打开独立聊天',
         )
       : t('Fictional project · Offline', '虚构项目 · 离线演示'),
   );
@@ -88,7 +88,7 @@ function showMap(active) {
 }
 toggle.onclick = () => showMap(!before.hidden);
 document.querySelector('#start').onclick = () => showMap(true);
-showMap(params.get('view') === 'map');
+showMap(params.get('view') !== 'list');
 const models = [
   { model: 'demo-quick', displayName: t('Demo · Quick', '演示 · 快速') },
   { model: 'demo-detailed', displayName: t('Demo · Detailed', '演示 · 详细') },

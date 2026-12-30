@@ -1,7 +1,7 @@
 {
   "name": "codex-chat-map",
   "private": true,
-  "version": "0.10.0",
+  "version": "0.11.0",
   "type": "module",
   "scripts": {
     "build": "node scripts/build.mjs",
@@ -20,7 +20,7 @@
   "devDependencies": {
     "esbuild": "^0.28.1"
   },
-  "description": "Find past work in a Codex project by mapping chats and searching individual turns.",
+  "description": "Explore a Codex project as a tree of chats, forks and independent explorations.",
   "license": "MIT",
   "author": "A1les & OpenAI Codex",
   "contributors": [

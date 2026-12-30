@@ -12,21 +12,29 @@ test('the demo is bilingual, self-contained, and keeps native forks apart from c
   for (const lang of ['en', 'zh']) {
     const fixture = robotProject(lang);
     validateLayout(fixture.layout);
-    assert.equal(fixture.chats.length, 9);
+    assert.equal(fixture.chats.length, 11);
     assert.equal(fixture.chats.find((t) => t.id === 'stack').forkedFromId, 'grip');
     assert.equal(fixture.layout.annotations.stack.analysis.language, lang);
     const board = fixture.layout.boards['section:robot'];
-    const { children } = sectionFlow(board);
-    const groups = board.chatGraph.story.stages.map((s) => s.chatIds);
-    assert.deepEqual(groups, [
-      ['vision', 'colors', 'target'],
-      ['grip', 'stack', 'guide'],
-      ['tests', 'timing', 'checks'],
+    const { children, edges, parents } = sectionFlow(board);
+    assert.deepEqual(children.get(SECTION_START), [
+      'chat:fan',
+      'chat:vision',
+      'chat:grip',
+      'chat:tests',
+      'chat:remote',
     ]);
-    assert.deepEqual(children.get(SECTION_START), groups.map(([id]) => 'chat:' + id));
-    for (const [root, ...ids] of groups) {
-      assert.deepEqual(children.get('chat:' + root), ids.map((id) => 'chat:' + id));
+    assert.deepEqual(children.get('chat:vision'), ['chat:colors', 'chat:target']);
+    assert.deepEqual(children.get('chat:grip'), ['chat:stack']);
+    assert.deepEqual(children.get('chat:stack'), ['chat:guide']);
+    assert.deepEqual(children.get('chat:tests'), ['chat:timing', 'chat:checks']);
+    assert.equal(parents.size, fixture.chats.length);
+    for (const id of ['chat:fan', 'chat:remote']) {
+      assert.deepEqual(children.get(id), []);
+      assert.ok(!Object.values(board.edges).some((e) => e.from === id || e.to === id));
     }
+    assert.ok(edges.some((e) => e.from === 'chat:grip' && e.to === 'chat:stack' && e.fork && e.primary));
+    assert.ok(edges.some((e) => e.from === 'chat:target' && e.to === 'chat:stack' && !e.primary));
     for (const { id, title } of fixture.chats) {
       assert.ok(title);
       assert.notEqual(title, fixture.layout.annotations[id].analysis.title);
@@ -61,7 +69,10 @@ test('the timing result and CSV belong to the middle turn of a separate trial', 
     assert.equal(timing.title, lang === 'zh' ? '再试一次' : 'Try again');
     assert.equal(timing.forkedFromId, null);
     const { rounds } = transcripts.timing;
-    assert.deepEqual(rounds.map((r) => r.inherited), [false, false, false]);
+    assert.deepEqual(
+      rounds.map((r) => r.inherited),
+      [false, false, false],
+    );
     const [first, result, last] = rounds;
     assert.doesNotMatch(JSON.stringify([first, last]), /1\.24/);
     assert.match(result.request, lang === 'zh' ? /抓取红块耗时/ : /time.*red block/);

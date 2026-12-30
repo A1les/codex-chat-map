@@ -26,45 +26,22 @@ export function robotProject(language = 'en') {
     sectionNotes: {},
   };
   const story = {
-    headline: t('Stack red on blue', '把红块放到蓝块上'),
+    headline: t('Grasp and stack blocks', '调试积木抓取与叠放'),
     throughline: t(
-      'Vision locates the blue block. The arm uses that target to stack the blocks. Separate tests check how long the grasp takes and whether the block slips.',
-      '视觉定位组标出蓝块中心，机械臂组据此调整叠放动作。测试记录组另做试抓，记录耗时并检查积木是否滑动。',
+      'The arm uses a camera target to stack the blocks. A separate trial measures the lift and checks for slippage. Two independent chats explore fan noise and controller options.',
+      '机械臂根据相机标记调整落点，完成积木叠放。另做一次试抓，记录提起耗时并检查夹持稳定性。风扇噪声和手柄选型各自单独讨论。',
     ),
-    stages: [
-      {
-        label: t('Vision', '视觉定位'),
-        chatIds: ['vision', 'colors', 'target'],
-        summary: t(
-          'Find both blocks and mark the center of the blue one.',
-          '区分红蓝积木，标出蓝块中心。',
-        ),
-      },
-      {
-        label: t('Arm', '机械臂'),
-        chatIds: ['grip', 'stack', 'guide'],
-        summary: t(
-          'Check the grasp, compare placements and save the replay.',
-          '试抓红块，对比落点，保留回放和演示步骤。',
-        ),
-      },
-      {
-        label: t('Test records', '测试记录'),
-        chatIds: ['tests', 'timing', 'checks'],
-        summary: t(
-          'Time a separate grasp and check for slippage.',
-          '单独计时，检查提起后是否打滑。',
-        ),
-      },
-    ],
+    stages: [],
   };
   layout.sectionNotes[sectionKey] = t(
-    'Illustrated example. The robot stays still while its arm moves the red block.',
-    '示意案例。小车保持静止，机械臂将红块移到蓝块上。',
+    'Fictional project. The robot stays still during the stacking replay.',
+    '虚构项目。叠放回放中，小车保持静止。',
   );
 
   // The native titles give few clues. The map uses the prepared summaries below.
   const originalTitles = {
+    fan: t('What is that sound?', '这个声音正常吗'),
+    remote: t('Which one?', '选哪个好'),
     vision: t('Take a look', '帮我看看'),
     colors: t('Is this right?', '这样对吗'),
     target: t('Something looks off', '这里不太对'),
@@ -77,7 +54,7 @@ export function robotProject(language = 'en') {
   };
 
   function chat(id, title, output, turns, forkedFromId = null) {
-    const createdAt = generatedAt / 1000 + chats.length * 3600;
+    const createdAt = generatedAt / 1000 + chats.length * 1800;
     const history = forkedFromId
       ? transcripts[forkedFromId].rounds.map((r) => ({ ...r, inherited: true }))
       : [];
@@ -163,6 +140,23 @@ export function robotProject(language = 'en') {
       },
     };
   }
+
+  chat('fan', t('Trace fan noise', '排查风扇噪声'), t('Vibration at the cover', '外壳共振'), [
+    [
+      t('Noise check', '噪声排查记录'),
+      t('Why does the robot buzz when it is idle?', '小车停着不动，为什么还有嗡嗡声？'),
+      t(
+        'Compared two sample recordings of the fan with different cover mountings.',
+        '对比外壳固定前后的两段风扇录音。',
+      ),
+      t(
+        'The buzz disappeared after the loose cover was secured. The fan speed stayed the same.',
+        '固定松动的外壳后，风扇转速未变，嗡嗡声消失了。',
+      ),
+      'noise-check.md',
+      'report',
+    ],
+  ]);
 
   chat(
     'vision',
@@ -349,6 +343,23 @@ export function robotProject(language = 'en') {
     ],
   ]);
 
+  chat('remote', t('Compare gamepads', '比较遥控手柄'), t('USB or Bluetooth', '有线与蓝牙对比'), [
+    [
+      t('Controller options', '手柄选型记录'),
+      t('Which controller should we use for a demo?', '演示时选哪种遥控手柄合适？'),
+      t(
+        'Compared the setup steps for wired and wireless controllers.',
+        '对比有线和无线手柄的连接方式。',
+      ),
+      t(
+        'USB avoids pairing during bench tests. Bluetooth lets the operator walk alongside the robot. Neither option has been tested yet.',
+        '台架调试时，USB 手柄无需配对。跟车演示时，蓝牙手柄更方便。两种方案均待试用。',
+      ),
+      'gamepad-options.md',
+      'report',
+    ],
+  ]);
+
   function link(fromChatId, toChatId, type, label, explanation, turn = 1) {
     relationships.push({
       fromChatId,
@@ -363,9 +374,12 @@ export function robotProject(language = 'en') {
   link(
     'vision',
     'colors',
-    'reference',
+    'depends',
     t('Colors', '颜色'),
-    t('The labels refer to the two blocks in the camera view.', '标注表对应相机画面中的两块积木。'),
+    t(
+      'The label check uses both blocks identified in the camera frame.',
+      '用识别出的红蓝积木核对标注表。',
+    ),
   );
   link(
     'vision',
@@ -377,7 +391,7 @@ export function robotProject(language = 'en') {
   link(
     'grip',
     'guide',
-    'flow',
+    'reference',
     t('Grasp', '抓取动作'),
     t('The first step comes from the grip check.', '演示第一步取自试抓过程。'),
   );
@@ -395,7 +409,7 @@ export function robotProject(language = 'en') {
   link(
     'stack',
     'guide',
-    'reference',
+    'flow',
     t('Replay', '回放'),
     t('The walkthrough follows the corrected replay.', '讲解稿参考了调整后的叠放回放。'),
   );

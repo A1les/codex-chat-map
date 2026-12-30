@@ -30,6 +30,20 @@ export function validCamera(c) {
   );
 }
 
+// Keep the root and adjacent conversations legible in a very large section.
+// Explicit Fit still shows the entire drawing.
+export function treeCamera(fitted, root, width, height) {
+  if (!root || fitted.scale >= 0.8) return fitted;
+  const scale = 0.84,
+    x = root.x * scale + fitted.x,
+    w = root.w * scale;
+  return {
+    x: Math.min(width - w - 36, Math.max(36, x)) - root.x * scale,
+    y: height / 2 - (root.y + root.h / 2) * scale,
+    scale,
+  };
+}
+
 // The camera is independent of node coordinates. Negative world coordinates are
 // intentional; panning and zooming never change or persist node positions.
 export function createViewport({
@@ -44,6 +58,7 @@ export function createViewport({
   onView,
   fitInitially = false,
   readVertically = false,
+  treeRoot,
 }) {
   let camera = validCamera(initial) ? { ...initial } : { x: 0, y: 0, scale: 1 };
   let gesture = null,
@@ -276,7 +291,7 @@ export function createViewport({
         camera = readVertically
           ? { x: 0, y: 0, scale: 1 }
           : fitInitially || !boxes.length || fitted.scale >= 0.85
-            ? fitted
+            ? treeCamera(fitted, treeRoot, element.clientWidth, element.clientHeight)
             : {
                 x: 48 - Math.min(...boxes.map((b) => b.x)),
                 y: 48 - Math.min(...boxes.map((b) => b.y)),
@@ -292,7 +307,9 @@ export function createViewport({
     zoom,
     home() {
       if (!readVertically) {
-        fit();
+        const { clientWidth: w, clientHeight: h } = element;
+        camera = treeCamera(fitCamera(bounds(), w, h), treeRoot, w, h);
+        paint();
         return;
       }
       camera = { x: 0, y: 0, scale: 1 };

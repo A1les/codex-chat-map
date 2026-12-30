@@ -31,7 +31,10 @@ import {
   SECTION_START,
   cardCopy,
   setCardNote,
-  sectionFlow,
+  sectionTree,
+  treeProjection,
+  setTreeParent,
+  commitTreeEdit,
   sectionCaption,
   narrowSectionView,
   commitNarrowEdit,
@@ -39,9 +42,9 @@ import {
 import { savedCatalog } from './saved-catalog.mjs';
 import { fillModelMenu } from './model-menu.mjs';
 
-const app = new App({ name: 'Chat Map', version: '0.10.0' }, {});
+const app = new App({ name: 'Chat Map', version: '0.11.0' }, {});
 const root = document.getElementById('app');
-root.dataset.version = '0.10.0';
+root.dataset.version = '0.11.0';
 function updateLabels() {
   document.documentElement.lang = language() === 'zh' ? 'zh-CN' : 'en';
   document.title = tr('聊天地图');
@@ -461,11 +464,152 @@ async function openChat(id) {
     notify(e.message, true);
   }
 }
+function treeState() {
+  return board().chatGraph.collapsed || {};
+}
+function expandPath(id) {
+  if (mode !== 'canvas' || query || !id) return;
+  const b = board(),
+    closed = b.chatGraph.collapsed;
+  if (!closed) return;
+  let changed = false;
+  const { parents } = sectionTree(b);
+  for (let p = parents.get(id); p; p = parents.get(p)) {
+    if (closed[p]) {
+      delete closed[p];
+      changed = true;
+    }
+  }
+  if (changed) {
+    void persist();
+    renderContent();
+  }
+}
+function refreshTree(fn) {
+  const b = board();
+  const before = structure();
+  fn(b);
+  // A hidden selection would leave an unrelated details panel on screen.
+  const flow = sectionTree(b);
+  for (let p = flow.parents.get(selectedNode); p; p = flow.parents.get(p)) {
+    if (b.chatGraph.collapsed?.[p]) {
+      selected = selectedNode = panel = null;
+      break;
+    }
+  }
+  remember(before);
+  void persist();
+  renderHeader();
+  renderContent();
+  requestAnimationFrame(() => canvas?.home?.());
+}
+function foldAll(folded) {
+  refreshTree((b) => {
+    const closed = (b.chatGraph.collapsed = {});
+    if (folded)
+      for (const [id, children] of sectionTree(b).children)
+        if (id !== SECTION_START && children.length) closed[id] = true;
+  });
+}
+function toggleChatTree(id) {
+  refreshTree((b) => {
+    const closed = (b.chatGraph.collapsed ||= {});
+    if (closed[id]) delete closed[id];
+    else closed[id] = true;
+  });
+  requestAnimationFrame(() => {
+    const rect = canvas?.rectFor?.(id);
+    if (rect) canvas.ensureVisible(rect);
+  });
+}
+function editTreeParent(id) {
+  const b = board(),
+    { parents } = sectionTree(b),
+    parent = parents.get(id);
+  const d = el('dialog', 'editor tree-editor'),
+    form = el('form'),
+    select = el('select');
+  const close = () => {
+    d.close();
+    d.remove();
+  };
+  const heading = t('调整上级聊天', 'Change parent');
+  select.setAttribute('aria-label', heading);
+  select.append(
+    new Option(t('自动判断', 'Automatic'), ''),
+    new Option(t('直接连接分区', 'Directly under the section'), SECTION_START),
+  );
+  for (const n of Object.values(b.nodes)) {
+    if (n.type !== 'chat' || n.id === id) continue;
+    let p = n.id;
+    while (p && p !== id) p = parents.get(p);
+    if (!p) select.append(new Option(nodeTitle(n), n.id));
+  }
+  select.value = b.chatGraph.treeParents?.[id] || '';
+  const actions = el('div', 'dialog-actions');
+  actions.append(
+    button(tr('取消'), close),
+    button(tr('保存'), () => form.requestSubmit(), 'solid'),
+  );
+  form.append(
+    el('h2', '', heading),
+    el('p', '', nodeTitle(b.nodes[id])),
+    el(
+      'p',
+      'muted',
+      t('当前上级 · ', 'Current parent · ') + (b.nodes[parent] ? nodeTitle(b.nodes[parent]) : name()),
+    ),
+    select,
+    el(
+      'p',
+      'muted',
+      t(
+        '只调整树中的位置，原生 Fork 和引用保留在关系图中。',
+        'This changes the tree only. The graph keeps the original fork and references.',
+      ),
+    ),
+    actions,
+  );
+  form.onsubmit = (e) => {
+    e.preventDefault();
+    const target = select.value || null;
+    close();
+    query = '';
+    mode = 'canvas';
+    refreshTree((value) => {
+      if (!setTreeParent(value, id, target)) return;
+      const { parents } = sectionTree(value);
+      for (let p = parents.get(id); p; p = parents.get(p)) {
+        if (value.chatGraph.collapsed) delete value.chatGraph.collapsed[p];
+      }
+      if (value.chatGraph.treePositions) delete value.chatGraph.treePositions[id];
+      if (value.chatGraph.treePortrait) delete value.chatGraph.treePortrait[id];
+    });
+  };
+  d.append(form);
+  document.body.append(d);
+  d.oncancel = () => d.remove();
+  d.showModal();
+  select.focus();
+}
+function switchView(key) {
+  mode = key;
+  if (key === 'chat' && !selected) selected = allChats()[0]?.id;
+  if (key === 'canvas') {
+    if (panel === 'node') panel = selected = selectedNode = null;
+    if (panel === 'chat') expandPath(selectedNode);
+  }
+  renderHeader();
+  renderContent();
+  if (panel === 'chat') keepSelectionVisible();
+}
+
 function selectChat(id) {
   selected = id;
   selectedNode = id
     ? Object.values(board().nodes).find((n) => n.type === 'chat' && n.chatId === id)?.id
     : null;
+  expandPath(selectedNode);
   panel = id === '__section__' ? 'section' : id ? 'chat' : null;
   tab = 'summary';
   renderInspector();
@@ -488,6 +632,7 @@ function selectNode(id) {
     changeStructure(() => addEdge(board(), from, id));
     return;
   }
+  expandPath(id);
   selectedNode = id;
   const n = board().nodes[id];
   selected = n?.chatId || null;
@@ -908,32 +1053,45 @@ function openMenu(anchor) {
     },
   );
   menu.append(el('hr'));
-  item(tr('重新排列节点'), () => {
-    changeStructure(() => arrangeBoard(board()));
-    requestAnimationFrame(() => canvas?.fit());
-  });
-  if (board().chatGraph) {
-    item(tr('按聊天关系排列'), () => setChatLayout('relations'));
-    item(tr('紧凑排列'), () => setChatLayout('grid'));
-    item(board().chatGraph.showDependencies ? tr('隐藏成果关系') : tr('显示成果关系'), () =>
-      toggleChatLayer('results'),
+  if (mode === 'canvas') {
+    item(t('重新排列树状图', 'Rearrange tree'), () =>
+      refreshTree((b) => {
+        delete b.chatGraph.treePositions;
+        delete b.chatGraph.treePortrait;
+      }),
+    );
+    item(t('展开全部', 'Expand all'), () => foldAll(false));
+    item(t('只看主干', 'Top level'), () => foldAll(true));
+  }
+  if (mode === 'graph') {
+    item(tr('重新排列节点'), () => {
+      changeStructure(() => arrangeBoard(board()));
+      requestAnimationFrame(() => canvas?.fit());
+    });
+    if (board().chatGraph) {
+      item(tr('按聊天关系排列'), () => setChatLayout('relations'));
+      item(tr('紧凑排列'), () => setChatLayout('grid'));
+      item(board().chatGraph.showDependencies ? tr('隐藏成果关系') : tr('显示成果关系'), () =>
+        toggleChatLayer('results'),
+      );
+    }
+    if (board().framework) {
+      item(tr('双向结构图'), () => setFrameworkMode('mindmap'));
+      item(tr('单向树形图'), () => setFrameworkMode('tree'));
+      item(tr('收起到方法层'), () => collapseFramework());
+      item(board().framework.showDependencies ? tr('隐藏成果依赖') : tr('显示成果依赖'), () =>
+        changeStructure(
+          () => (board().framework.showDependencies = !board().framework.showDependencies),
+        ),
+      );
+    }
+    item(board().showForks ? tr('隐藏 Fork 来源连线') : tr('显示 Fork 来源连线'), () =>
+      toggleChatLayer('fork'),
     );
   }
-  if (board().framework) {
-    item(tr('双向结构图'), () => setFrameworkMode('mindmap'));
-    item(tr('单向树形图'), () => setFrameworkMode('tree'));
-    item(tr('收起到方法层'), () => collapseFramework());
-    item(board().framework.showDependencies ? tr('隐藏成果依赖') : tr('显示成果依赖'), () =>
-      changeStructure(() => (board().framework.showDependencies = !board().framework.showDependencies)),
-    );
-  }
-  item(board().showForks ? tr('隐藏 Fork 来源连线') : tr('显示 Fork 来源连线'), () =>
-    toggleChatLayer('fork'),
+  item(mode === 'list' ? t('树状图', 'Tree') : tr('列表视图'), () =>
+    switchView(mode === 'list' ? 'canvas' : 'list'),
   );
-  item(mode === 'canvas' ? tr('列表视图') : tr('画布视图'), () => {
-    mode = mode === 'canvas' ? 'list' : 'canvas';
-    renderContent();
-  });
   item(tr('撤销'), () => restore('undo'), !undo.length);
   item(tr('重做'), () => restore('redo'), !redo.length);
   menu.append(el('hr'));
@@ -963,19 +1121,12 @@ function renderHeader() {
   const views = el('nav', 'view-tabs');
   views.setAttribute('aria-label', tr('工作视图'));
   for (const [key, label] of [
-    ['canvas', tr('画布')],
+    ['canvas', t('树状图', 'Tree')],
+    ['graph', t('关系图', 'Graph')],
     ['chat', tr('聊天内容')],
   ]) {
-    const b = button(
-      label,
-      () => {
-        mode = key;
-        if (key === 'chat' && !selected) selected = allChats()[0]?.id;
-        renderHeader();
-        renderContent();
-      },
-      mode === key ? 'active' : '',
-    );
+    const b = button(label, () => switchView(key), mode === key ? 'active' : '');
+    b.dataset.view = key;
     b.setAttribute('aria-pressed', String(mode === key));
     views.append(b);
   }
@@ -1288,6 +1439,9 @@ function renderContent() {
   const content = document.getElementById('content');
   if (!content) return;
   content.replaceChildren();
+  const hidden = !panel || mode === 'chat';
+  document.getElementById('inspector').hidden = hidden;
+  document.getElementById('inspector-splitter').hidden = hidden;
   if (!query) scan = null;
   if (scope && mode !== 'chat') updateMatches();
   if (!scope) {
@@ -1359,10 +1513,26 @@ function renderCanvas(content, chats) {
   addNewChats(value, chats);
   value.nodes[SECTION_START].title = name();
   value.nodes[SECTION_START].text = sectionCaption(layout.sectionNotes[scope], value.chatGraph.story);
-  const narrow = window.matchMedia('(max-width: 740px)').matches && value.chatGraph.mode === 'relations';
-  const view = narrow ? narrowSectionView(value, root.clientWidth) : value;
-  const key = `section-flow:${narrow ? 'vertical' : 'horizontal'}:${value.chatGraph.mode}:${cameraKey()}`,
-    initial = query ? undefined : cameras.get(key) || localRead(`chat-map-v5-camera:${key}`);
+  const tree = mode === 'canvas';
+  const narrow =
+    window.matchMedia('(max-width: 740px)').matches && (tree || value.chatGraph.mode === 'relations');
+  const collapsed = treeState();
+  const projection = tree
+    ? treeProjection(value, {
+        matches: query ? [...hitsByChat.keys()].map((id) => 'chat:' + id) : null,
+        collapsed,
+        width: narrow ? root.clientWidth : 0,
+      })
+    : null;
+  const view = projection?.view || (narrow ? narrowSectionView(value, root.clientWidth) : value);
+  const key =
+      (tree ? 'section-tree:' : 'section-flow:') +
+      (narrow ? 'vertical' : 'horizontal') +
+      ':' +
+      value.chatGraph.mode +
+      ':' +
+      cameraKey(),
+    initial = query || tree ? undefined : cameras.get(key) || localRead('chat-map-v5-camera:' + key);
   canvas = renderBoard({
     content,
     board: view,
@@ -1377,6 +1547,9 @@ function renderCanvas(content, chats) {
       icon,
       iconButton,
       hitsByChat,
+      tree: projection?.graph,
+      collapsed,
+      foldAll,
       titleFor: nodeTitle,
       textFor: nodeText,
       resultsFor: nodeResults,
@@ -1385,7 +1558,7 @@ function renderCanvas(content, chats) {
       analysis,
     },
     onView: (c) => {
-      if (query) return;
+      if (query || tree) return;
       cameras.set(key, c);
       clearTimeout(viewTimer);
       viewTimer = setTimeout(() => localWrite(`chat-map-v5-camera:${key}`, c), 250);
@@ -1408,7 +1581,7 @@ function renderCanvas(content, chats) {
       tab = 'relations';
       renderInspector();
     },
-    onToggle: toggleBranch,
+    onToggle: tree ? toggleChatTree : toggleBranch,
     onLayout: chatLayoutMenu,
     onContext: nodeMenu,
     onBlank: blankMenu,
@@ -1426,8 +1599,9 @@ function renderCanvas(content, chats) {
     },
     onStatus: notify,
     onCommit: (before) => {
-      const prior = narrow ? structure() : { key: scope, board: before };
-      if (narrow) commitNarrowEdit(value, before, view);
+      const prior = tree || narrow ? structure() : { key: scope, board: before };
+      if (tree) commitTreeEdit(value, before, view, narrow);
+      else if (narrow) commitNarrowEdit(value, before, view);
       remember(prior);
       void persist();
       if (Object.keys(before.edges).length !== Object.keys(view.edges).length) renderContent();
@@ -1444,7 +1618,7 @@ new ResizeObserver(() => {
   previousWidth = width;
   if (!data || width <= 0) return;
   resizeSidebar?.();
-  if (mode !== 'canvas') return;
+  if (mode !== 'canvas' && mode !== 'graph') return;
   if (old !== width && (width <= 740 || old <= 740)) renderContent();
   if (selectedNode) keepSelectionVisible();
 }).observe(root);
@@ -1468,6 +1642,25 @@ function toggleChatLayer(layer) {
   });
 }
 function chatLayoutMenu(e) {
+  if (mode === 'canvas') {
+    showContext(
+      [
+        [t('只看主干', 'Top level'), () => foldAll(true)],
+        [t('展开全部', 'Expand all'), () => foldAll(false)],
+        [
+          t('重新排列树状图', 'Rearrange tree'),
+          () =>
+            refreshTree((b) => {
+              delete b.chatGraph.treePositions;
+              delete b.chatGraph.treePortrait;
+            }),
+        ],
+        [t('查看全部连线', 'Show all links'), () => switchView('graph')],
+      ],
+      e,
+    );
+    return;
+  }
   const g = board().chatGraph;
   if (!g) return frameworkMenu(e);
   showContext(
@@ -1482,6 +1675,14 @@ function chatLayoutMenu(e) {
   );
 }
 function focusBranch(id) {
+  if (board().chatGraph) {
+    const { children } = sectionTree(board()),
+      ids = new Set([id]);
+    for (const item of ids) for (const child of children.get(item) || []) ids.add(child);
+    const rects = [...ids].map((x) => canvas?.rectFor?.(x)).filter(Boolean);
+    if (rects.length) canvas?.focus?.(rects);
+    return;
+  }
   const b = board(),
     visible = frameworkVisible(b, query),
     ids = [id, ...frameworkDescendants(b, id)].filter((id) => visible.has(id));
@@ -1646,6 +1847,10 @@ function nodeMenu(id, e) {
       ],
     );
   if (n.type === 'chat') {
+    items.push(
+      [t('调整上级聊天…', 'Change parent…'), () => editTreeParent(id)],
+      [tr('聚焦此分支'), () => focusBranch(id)],
+    );
     items.push([tr('编辑备注'), () => editCardNote(id)], [tr('新建关联聊天'), () => newLinkedChat(id)]);
     if (annotation(n.chatId).rounds?.length)
       items.push([tr('展开逐轮流程到画布'), () => expandChat(id)]);
@@ -1689,6 +1894,10 @@ function nodeMenu(id, e) {
   showContext(items, e);
 }
 function addNode(type, at) {
+  if (mode === 'canvas') {
+    mode = 'graph';
+    renderHeader();
+  }
   const id = `node:${crypto.randomUUID()}`,
     labels = { process: tr('新步骤'), decision: tr('判断条件'), note: tr('文本'), frame: tr('新分组') };
   changeStructure(
@@ -1900,6 +2109,7 @@ function expandChat(id) {
   const own = rounds.filter((r) => !r.inherited),
     chosen = own.length ? own : rounds;
   query = '';
+  mode = 'graph';
   changeStructure(() => expandRounds(board(), id, chosen, layout.turnSummaries || {}));
   renderHeader();
   notify(
@@ -2027,7 +2237,7 @@ function renderInspector() {
 function renderSectionOverview(body) {
   const b = board(),
     story = b.chatGraph.story,
-    flow = sectionFlow(b),
+    flow = sectionTree(b),
     notes = layout.sectionNotes[scope] || '';
   const lead = el('div', 'story-intro');
   lead.append(el('h3', 'subheading', tr('分区主线')));
@@ -2039,30 +2249,19 @@ function renderSectionOverview(body) {
     row.append(el('span', '', nodeTitle(n)), el('span', '', nodeText(n)));
     return row;
   };
-  const covered = new Set();
-  for (const stage of story?.stages || []) {
-    const members = stage.chatIds.map((id) => b.nodes['chat:' + id]).filter(Boolean);
-    if (!members.length) continue;
-    const group = el('section', 'story-stage');
-    group.append(el('h3', 'subheading', stage.label), el('p', 'stage-summary', stage.summary));
-    for (const n of members) {
-      group.append(makeRow(n));
-      covered.add(n.id);
-    }
-    body.append(group);
-  }
-  const remaining = Object.values(b.nodes).filter((n) => n.type === 'chat' && !covered.has(n.id));
-  if (remaining.length) {
-    const group = el('section', 'story-stage');
-    group.append(el('h3', 'subheading', covered.size ? tr('其他聊天') : tr('聊天脉络')));
-    const visit = (id) => {
-      const n = b.nodes[id];
-      if (remaining.includes(n)) group.append(makeRow(n));
-      for (const next of flow.children.get(id) || []) visit(next);
-    };
-    visit(SECTION_START);
-    body.append(group);
-  }
+  const outline = el('section', 'story-stage tree-outline');
+  outline.append(el('h3', 'subheading', t('分区结构', 'Section tree')));
+  const visit = (id, depth) => {
+    const n = b.nodes[id],
+      row = makeRow(n);
+    row.style.marginInlineStart = Math.min(depth, 6) * 14 + 'px';
+    row.style.width = 'calc(100% - ' + Math.min(depth, 6) * 14 + 'px)';
+    if (depth) row.classList.add('subchat');
+    outline.append(row);
+    for (const child of flow.children.get(id) || []) visit(child, depth + 1);
+  };
+  for (const child of flow.children.get(SECTION_START) || []) visit(child, 0);
+  body.append(outline);
   const details = el('details', 'source');
   details.append(el('summary', '', tr('分区说明')));
   if (notes) details.append(el('p', 'summary-text', notes));
@@ -2403,13 +2602,8 @@ function renderRelations(body, c) {
       ),
     );
   }
-  const stage = b.chatGraph.story?.stages.find((s) => s.chatIds.includes(c.id));
-  if (stage)
-    body.append(
-      el('p', 'field-label', tr('工作方向')),
-      button(stage.label, () => selectNode(SECTION_START), 'group-jump'),
-    );
-  for (const e of sectionFlow(b).edges.filter((e) => e.from === n.id || e.to === n.id)) {
+  body.append(button(t('调整上级聊天…', 'Change parent…'), () => editTreeParent(n.id), 'quiet'));
+  for (const e of sectionTree(b).edges.filter((e) => e.from === n.id || e.to === n.id)) {
     const incoming = e.to === n.id,
       other = b.nodes[incoming ? e.from : e.to];
     const entry = el('section', 'story-stage');

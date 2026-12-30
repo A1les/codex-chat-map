@@ -2,34 +2,37 @@
 
 **English** · [简体中文](README.zh-CN.md)　|　[Download the plugin](https://github.com/A1les/codex-chat-map/releases/latest/download/chat-map-plugin.zip) · [Try the offline demo](https://github.com/A1les/codex-chat-map/releases/latest/download/chat-map-demo.html) · [Releases](https://github.com/A1les/codex-chat-map/releases)
 
-**Remember the result, but not which chat it came from?**
+**Open a Codex section and see what you worked on, where it branched and how far each thread got.**
 
-A few rounds into a project, your sidebar fills up with “Keep going”, “Try again” and “Something looks off”. A week later you need a benchmark, a script or the reason you dropped an approach. Which chat do you open?
+A few days away from a project can turn your sidebar into a puzzle. Which “Keep going” picked up the earlier experiment? Were those two “Try again” chats parallel approaches? Did the side investigation lead anywhere?
 
-Chat Map turns the chats in one Codex project or section into a map. **Each card is one chat**, with a short title and its outcome. Follow a branch or search for the few words you remember. Click a card to see the turn that produced the result. Your original chats and titles stay intact.
+Chat Map turns one project or section into a tree. **The section is the root. Each card is one chat.** A short title and outcome tell you what happened. Follow a branch to see how the work developed, or open a one-off question directly under the root. Your original chats and titles stay intact.
 
-![Nine vague chat titles become a map with three branches. Searching for red block time finds the second turn in a chat called Try again.](docs/chat-map-en.gif)
+![A tree of 11 chats in a robot project. Collapse to the top level, follow a fork from testing the gripper to stacking blocks, then inspect the turns and files.](docs/chat-map-en.gif)
 
-## Try finding a result without knowing the title
+## Explore a section
 
-Download the [offline demo](https://github.com/A1les/codex-chat-map/releases/latest/download/chat-map-demo.html) and open it in your browser. Imagine you timed a robot picking up a red block last week. You remember the test, but neither the number nor the chat.
+Download the [offline demo](https://github.com/A1les/codex-chat-map/releases/latest/download/chat-map-demo.html) and open it in your browser. Toggle **Original list** at the top right to compare the tree with the original 11 chat titles.
 
-1. **See where the chats fit.** Click **See these chats on a map**. The same nine chats now branch into vision, arm control and test records. If you remember the test plan, follow that branch to **Time the grasp**.
-2. **Search by clue.** Type `red block time` in the section search box. The map keeps the matching chat and the path leading to it. Click the highlighted card. Its original title was **Try again**. The number was in turn 2, one turn before the end.
-3. **Check the source.** Click **View original turn** to read the exchange or open `grip-times.csv`. The timer started when the gripper began closing and stopped when the block left the table. The elapsed time was **1.24 seconds** (3.64 − 2.40). In your own project, use **Open chat** to resume work in Codex.
+1. **Survey the project.** Click **Top level** at the bottom left. Five chats sit directly under the root. Two of them, **Trace fan noise** and **Compare gamepads**, were self-contained questions.
+2. **Follow a branch.** Click the arrow on **Test the gripper**. A blue dashed **Fork** leads to **Stack the blocks**. Expand it to see how the replay became a walkthrough. Open the stacking card to compare a screenshot of the first attempt with the successful replay.
+3. **See parallel work.** Click **Expand all**. Two chats followed **Plan the tests**. One measured grasp time and the other checked for slippage. Switch to **Graph** to see how the stacking task also used the blue block’s position from another branch.
 
-The chats, files and measurements are fictional. The demo uses prepared summaries and makes no model calls. It runs offline without reading your Codex data. Switch languages or return to the original list at the top right. A separate chat includes a [simulated robot replay](examples/media/NOTICE.md).
+The chats, files and measurements are fictional. The demo includes prepared summaries and a [simulated robot replay](examples/media/NOTICE.md). It runs offline without reading your Codex data or calling a model.
 
-## Find things in your own project
+## How the tree takes shape
 
-| What you remember | Where to start |
-| --- | --- |
-| A task or a branch | Choose a section and click **Organize** to generate map titles, turn summaries and links. Browse forks and the results shared between chats. |
-| A phrase, number or file name | Search the section. Matches include original titles, cards, notes, turn summaries, available excerpts and file paths. Press Enter to select the first match or click a card. |
-| A detail missing from the summary | Enter keywords and click **Search original turns**. This reads requests and final replies locally in batches, even for chats you have never summarized. No model call is required. |
-| Something worth keeping handy | Edit a display title, add a note or group related chats in a frame. |
+Open your own section to see its chats and native forks. Choose **Organize** to generate short titles and outcomes. The selected model looks for evidence that one conversation continued another or used its results.
 
-Search matches keywords. It does not infer an answer or search file contents or tool logs. Try shorter words from the original exchange if needed. Verify important numbers in the original turn. The local transcript search returns up to 20 matching turns per chat, so use more specific terms to narrow a long list.
+- **Tree** shows one parent per chat. Automatic placement gives native forks priority. Similar topics, nearby timestamps and citations alone leave chats free to stand on their own.
+- **Graph** shows additional links, including inputs, references and comparisons across branches.
+- **Change parent…** in a card’s right-click menu lets you pick a parent, attach the chat directly to the section or restore automatic placement. Codex keeps the original fork record.
+
+## When you remember a result
+
+How long did it take to lift the red block? Search the demo for `red block time`. The tree keeps the path to **Time the grasp**. Open the card and click **View original turn**. Turn 2 of a chat originally called “Try again” reports **1.24 seconds**. Open `grip-times.csv` to check the timestamps.
+
+Keyword search covers titles, cards, notes, turn summaries, available excerpts and file paths. **Search original turns** scans requests and final replies locally in batches, even without summaries. It returns up to 20 matching turns per chat and excludes file contents and tool logs.
 
 ## Install the plugin
 
@@ -52,8 +55,8 @@ The installer registers `chat-map@chat-map-community` with the local CLI. It gen
 | --- | --- |
 | Find a result | Click a card. Check **Turns** and **Files & results**. Drag the divider to resize the panel. |
 | Navigate | Drag blank space to pan, scroll to zoom at the pointer, press **F** to fit or **0** for 100%. |
-| Add context | Right-click a card to edit a note or link a new chat. Right-click the background to add a step, decision, text or frame. |
-| Read the connections | The section groups its chats. **Fork** records parentage in Codex. Result links describe how one chat used another's output. Toggle each layer under **⋯**. |
+| Add context | Right-click a card to edit a note or link a new chat. In **Graph**, right-click the background to add a step, decision, text or frame. |
+| Read the connections | Use **Tree** to follow a branch. In **Graph**, use **⋯** to show or hide fork and result links. |
 | Continue working | **Open chat** returns to Codex. **New chat** creates a native draft in the selected section or project. It may appear in the native list after the first message. |
 
 ## How summaries work

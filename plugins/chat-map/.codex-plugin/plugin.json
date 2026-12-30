@@ -1,7 +1,7 @@
 {
   "name": "chat-map",
-  "version": "0.10.0",
-  "description": "Find past work across Codex chats, even when you forget the title. / 把分区里的聊天整理成地图，忘了标题也能找回结果。",
+  "version": "0.11.0",
+  "description": "See a whole Codex section as a tree of chats, forks and results. / 把整个 Codex 分区展开成聊天树，查看主线、分叉和独立探索。",
   "author": {
     "name": "A1les & OpenAI Codex"
   },
@@ -9,8 +9,8 @@
   "requires_local_executor": true,
   "interface": {
     "displayName": "Chat Map · 聊天地图",
-    "shortDescription": "Find the chat behind a result. / 从结果找回原聊天。",
-    "longDescription": "Map each chat in a project. Search by task, result or file and jump to the turn you need. / 将项目中的聊天按任务和分支展开，凭线索找到具体轮次、原文和文件。",
+    "shortDescription": "See how your chats fit together. / 一眼看清聊天脉络。",
+    "longDescription": "Start at the project root, follow the branches or open an independent chat. Inspect turns, files and references. / 以分区为根，展开工作分支或独立聊天，查看每轮产出、文件和引用。",
     "developerName": "A1les & OpenAI Codex",
     "category": "Productivity",
     "capabilities": [

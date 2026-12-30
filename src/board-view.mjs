@@ -45,7 +45,8 @@ export function renderBoard({
   let api,
     dragBefore = null,
     connecting = null;
-  const flow = board.chatGraph?.version === 2 ? sectionFlow(board) : null;
+  const flow = h.tree || (board.chatGraph?.version === 2 ? sectionFlow(board) : null);
+  viewport.classList.toggle('chat-tree', Boolean(h.tree));
   const matches = board.framework
     ? frameworkVisible(board, query)
     : new Set(
@@ -130,6 +131,14 @@ export function renderBoard({
     if (n.id === SECTION_START) {
       card.classList.add('section-start');
       card.append(el('h2', 'section-name', n.title), el('p', 'section-caption', n.text));
+      if (h.tree)
+        card.append(
+          el(
+            'span',
+            'tree-total',
+            t(chats.length + ' 个聊天', chats.length + (chats.length === 1 ? ' chat' : ' chats')),
+          ),
+        );
       card.title = n.text;
     } else if (n.type === 'branch') {
       card.classList.add(`branch-${n.branchRole || 'method'}`);
@@ -175,6 +184,21 @@ export function renderBoard({
         el('span', '', hit ? label + shortMatch(hit) : copy.output),
       );
       card.append(title, result);
+      const children = h.tree?.children.get(n.id);
+      if (children?.length && !query) {
+        const folded = Boolean(h.collapsed[n.id]);
+        const toggle = button('', () => onToggle(n.id), 'fold-chat');
+        toggle.setAttribute('aria-expanded', String(!folded));
+        const label = t(
+          (folded ? '展开' : '收起') + '「' + copy.title + '」的分支',
+          (folded ? 'Expand ' : 'Collapse ') + copy.title,
+        );
+        toggle.setAttribute('aria-label', label);
+        toggle.title = label;
+        toggle.append(icon('down'), el('span', '', String(children.length)));
+        title.classList.add('has-children');
+        card.append(toggle);
+      }
       const actions = el('div', 'card-actions');
       actions.append(
         iconButton('edit', tr('编辑备注'), () => onNote(n.id)),
@@ -420,9 +444,11 @@ export function renderBoard({
       defs.append(marker);
     }
     svg.append(defs);
-    const edges = Object.values(board.edges).filter(
-      (e) => !flow || board.nodes[e.from]?.type !== 'chat' || board.nodes[e.to]?.type !== 'chat',
-    );
+    const edges = h.tree
+      ? []
+      : Object.values(board.edges).filter(
+          (e) => !flow || board.nodes[e.from]?.type !== 'chat' || board.nodes[e.to]?.type !== 'chat',
+        );
     if (flow) edges.push(...flow.edges);
     else if (board.showForks) {
       for (const c of chats) {
@@ -536,9 +562,10 @@ export function renderBoard({
           open();
         };
       }
-      const label =
-        localizedBoardText(edge, 'label') ||
-        { depends: tr('依赖'), reference: tr('参考'), related: tr('关联') }[edge.type];
+      const label = edge.membership
+        ? ''
+        : localizedBoardText(edge, 'label') ||
+          { depends: tr('依赖'), reference: tr('参考'), related: tr('关联') }[edge.type];
       if (label) {
         const across = trace && b.x >= a.x + a.w;
         const textNode = sv('text', {
@@ -547,7 +574,7 @@ export function renderBoard({
           'text-anchor': rail ? 'start' : across ? 'end' : 'middle',
           class: `edge-label${result ? ' result-label' : ''}${trace ? ' flow-label' : ''}`,
         });
-        textNode.textContent = label;
+        textNode.textContent = h.tree && label.length > 11 ? label.slice(0, 10) + '…' : label;
         svg.append(textNode);
       }
     }
@@ -612,6 +639,17 @@ export function renderBoard({
       ),
     ),
   );
+  if (
+    h.tree &&
+    !query &&
+    [...h.tree.children].some(([id, items]) => id !== SECTION_START && items.length)
+  ) {
+    const folded = Object.keys(h.collapsed).some(
+      (id) => h.tree.children.get(id)?.length && h.collapsed[id],
+    );
+    const buttonText = folded ? t('展开全部', 'Expand all') : t('只看主干', 'Top level');
+    tools.append(button(buttonText, () => h.foldAll(!folded), 'tree-fold-all'));
+  }
   const status = el('div', 'canvas-status');
   status.id = 'status';
   status.setAttribute('role', 'status');
@@ -622,6 +660,7 @@ export function renderBoard({
     initial,
     readVertically: narrow,
     fitInitially: Boolean(board.framework || board.chatGraph),
+    treeRoot: h.tree && board.nodes[SECTION_START],
     bounds: () =>
       [...nodes.keys()].map((id) => {
         const n = board.nodes[id];

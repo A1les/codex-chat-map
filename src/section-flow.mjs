@@ -90,10 +90,7 @@ export function sectionFlow(board) {
     .sort(order);
   const ids = new Set(chats.map((n) => n.id)),
     groups = new Map(),
-    parents = new Map(),
-    stages = new Map();
-  for (const stage of board.chatGraph?.story?.stages || [])
-    for (const id of stage.chatIds) stages.set('chat:' + id, stage.label);
+    parents = new Map();
   function group(from, to) {
     const key = from + '>' + to;
     if (!groups.has(key)) groups.set(key, { id: 'trace:' + key, from, to, route: 'curve', records: [] });
@@ -110,12 +107,21 @@ export function sectionFlow(board) {
       const from = 'chat:' + chat.forkedFromId;
       if (chat.forkedFromId && ids.has(from) && from !== chat.id) group(from, chat.id).fork = true;
     }
+  // Explicit tree edits are independent of the original links and native fork data.
+  for (const c of chats) {
+    const from = board.chatGraph?.treeParents?.[c.id];
+    if (from === SECTION_START || (ids.has(from) && from !== c.id)) group(from, c.id).pinned = true;
+  }
   for (const edge of groups.values()) {
-    const record = edge.records.find((r) => r.type !== 'fork');
+    const record =
+      edge.records.find((r) => r.type === 'flow' || r.type === 'depends') ||
+      edge.records.find((r) => r.type !== 'fork');
     edge.fork = Boolean(edge.fork || edge.records.some((r) => r.type === 'fork'));
-    edge.type = record?.type || 'fork';
+    edge.type = record?.type || (edge.fork ? 'fork' : 'contains');
+    if (edge.from === SECTION_START) edge.membership = true;
     edge.route = record?.origin === 'manual' ? record.route || 'curve' : 'curve';
-    const label = record?.label || kinds[edge.type] || kinds.related;
+    const label =
+      edge.pinned && !record ? t('手动', 'Manual') : record?.label || kinds[edge.type] || kinds.related;
     edge.label = edge.fork ? (record ? '⑂ Fork · ' + short(label, 8) : '⑂ Fork') : short(label, 15);
     edge.explanation = [
       edge.fork ? t('Codex 原生 Fork', 'Native Codex fork') : null,
@@ -126,15 +132,19 @@ export function sectionFlow(board) {
   }
   // A real fork is the stable parent when evidence adds a second incoming arrow.
   const rank = (e) =>
-    e.fork
-      ? 0
-      : e.records.some((r) => r.origin === 'manual')
-        ? 1
-        : e.type === 'reference' || e.type === 'related'
-          ? 3
-          : 2;
+    e.pinned
+      ? -1
+      : e.fork
+        ? 0
+        : e.records.some((r) => r.origin === 'manual')
+          ? 1
+          : e.type === 'reference' || e.type === 'related'
+            ? 3
+            : 2;
   for (const e of [...groups.values()].sort((a, b) => rank(a) - rank(b))) {
     if (parents.has(e.to)) continue;
+    // A comparison alone is not a parent/child relationship.
+    if (!e.fork && !e.pinned && ['reference', 'related'].includes(e.type)) continue;
     let p = e.from;
     while (p && p !== e.to) p = parents.get(p);
     if (p === e.to) continue;
@@ -145,15 +155,12 @@ export function sectionFlow(board) {
     if (!parents.has(c.id)) {
       parents.set(c.id, SECTION_START);
       const edge = group(SECTION_START, c.id);
-      const stage = stages.get(c.id);
       Object.assign(edge, {
         primary: true,
         membership: true,
         type: 'contains',
-        label: short(stage || t('分区工作', 'Section'), 15),
-        explanation: stage
-          ? t('分区工作方向 · ', 'Section topic · ') + stage
-          : t('直属聊天', 'Chat in this section'),
+        label: '',
+        explanation: t('直属聊天', 'Chat in this section'),
       });
     }
   const children = new Map([SECTION_START, ...ids].map((id) => [id, []]));
@@ -161,7 +168,10 @@ export function sectionFlow(board) {
   return { edges: [...groups.values()], parents, children };
 }
 
-export function arrangeSection(board, { preserveManual = false } = {}) {
+export function arrangeSection(
+  board,
+  { preserveManual = false, gutter = 120, rowGap = 32, graph = sectionFlow(board) } = {},
+) {
   const root = board.nodes[SECTION_START];
   if (!root) return board;
   const chats = Object.values(board.nodes)
@@ -171,12 +181,9 @@ export function arrangeSection(board, { preserveManual = false } = {}) {
     n.id === SECTION_START || n.type === 'chat' ? preserveManual && n.positionManual : !n.groupId,
   );
   const pins = new Map(fixed.map((n) => [n.id, { x: n.x, y: n.y }]));
-  const graph = sectionFlow(board),
-    widths = [],
+  const widths = [],
     depths = new Map(),
-    spans = new Map(),
-    gutter = 120,
-    rowGap = 32;
+    spans = new Map();
   const visit = (id, depth) => {
     const n = board.nodes[id];
     depths.set(id, depth);
@@ -231,9 +238,8 @@ export function arrangeSection(board, { preserveManual = false } = {}) {
 
 // Keep the saved wide map in world coordinates. Narrow panels get their own
 // reading order and manual positions, so opening the sidebar cannot move the main map.
-export function narrowSectionView(board, width) {
+export function narrowSectionView(board, width, graph = sectionFlow(board)) {
   const view = structuredClone(board),
-    graph = sectionFlow(view),
     saved = board.chatGraph.narrowPositions || {};
   let y = 16;
   function visit(id, depth) {
@@ -268,4 +274,101 @@ export function commitNarrowEdit(board, before, view) {
     }
   }
   for (const [id, edge] of Object.entries(view.edges)) if (!before.edges[id]) board.edges[id] = edge;
+}
+
+// Graph visibility switches only change the drawing of the free canvas.
+export function sectionTree(board) {
+  return sectionFlow({
+    ...board,
+    showForks: true,
+    chatGraph: { ...board.chatGraph, showDependencies: true },
+  });
+}
+
+// The tree is a read-through view of the graph. Folding or filtering must never
+// remove underlying chats, change notes, or replace saved free-canvas positions.
+export function treeProjection(board, { matches, collapsed = {}, width } = {}) {
+  const graph = sectionTree(board);
+  const visible = new Set([SECTION_START]);
+  if (matches) {
+    for (let id of matches) {
+      while (id && !visible.has(id)) {
+        visible.add(id);
+        id = graph.parents.get(id);
+      }
+    }
+  } else {
+    for (const parent of visible) {
+      if (parent !== SECTION_START && collapsed[parent]) continue;
+      for (const child of graph.children.get(parent) || []) visible.add(child);
+    }
+  }
+  const view = structuredClone(board);
+  view.chatGraph.mode = 'relations';
+  for (const [id, n] of Object.entries(view.nodes)) {
+    if (!visible.has(id)) {
+      delete view.nodes[id];
+      continue;
+    }
+    delete n.groupId;
+    delete n.positionManual;
+    if (id === SECTION_START) {
+      n.w = 196;
+      n.h = 96;
+    } else {
+      n.w = 236;
+      n.h = n.note ? 95 : 72;
+    }
+  }
+  for (const [id, edge] of Object.entries(view.edges)) {
+    if (!view.nodes[edge.from] || !view.nodes[edge.to]) delete view.edges[id];
+  }
+  const primary = graph.edges.filter((e) => e.primary && visible.has(e.from) && visible.has(e.to));
+  const pruned = { children: new Map() };
+  for (const id of visible)
+    pruned.children.set(
+      id,
+      (graph.children.get(id) || []).filter((c) => visible.has(c)),
+    );
+  view.chatGraph.narrowPositions = {};
+  const projected = width
+    ? narrowSectionView(view, width, pruned)
+    : arrangeSection(view, { gutter: 94, rowGap: 23, graph: pruned });
+  const positions = width ? board.chatGraph.treePortrait : board.chatGraph.treePositions;
+  if (!matches)
+    for (const [id, p] of Object.entries(positions || {})) {
+      const n = projected.nodes[id];
+      if (n && Number.isFinite(p?.x) && Number.isFinite(p.y)) {
+        n.x = p.x;
+        n.y = p.y;
+        if (Number.isFinite(p.w) && p.w >= 120) n.w = p.w;
+        if (Number.isFinite(p.h)) n.h = Math.max(n.h, p.h);
+      }
+    }
+  return { view: projected, graph: { ...graph, edges: primary }, visible };
+}
+export function setTreeParent(board, id, parent) {
+  if (board.nodes[id]?.type !== 'chat') return false;
+  if (parent == null) {
+    if (board.chatGraph.treeParents) delete board.chatGraph.treeParents[id];
+    return true;
+  }
+  if (parent !== SECTION_START && board.nodes[parent]?.type !== 'chat') return false;
+  const { parents } = sectionTree(board);
+  for (let p = parent; p; p = parents.get(p)) if (id === p) return false;
+  (board.chatGraph.treeParents ||= {})[id] = parent;
+  return true;
+}
+export function commitTreeEdit(board, before, view, narrow = false) {
+  const key = narrow ? 'treePortrait' : 'treePositions';
+  for (const [id, n] of Object.entries(view.nodes)) {
+    const old = before.nodes[id];
+    if (!old || !board.nodes[id]) continue;
+    if (['x', 'y', 'w', 'h'].some((k) => old[k] !== n[k])) {
+      (board.chatGraph[key] ||= {})[id] = { x: n.x, y: n.y, w: n.w, h: n.h };
+    }
+  }
+  for (const [id, edge] of Object.entries(view.edges)) {
+    if (!before.edges[id]) board.edges[id] = edge;
+  }
 }
