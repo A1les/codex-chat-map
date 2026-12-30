@@ -2,17 +2,17 @@
 
 **English** · [简体中文](README.zh-CN.md)　|　[Download the plugin](https://github.com/A1les/codex-chat-map/releases/latest/download/chat-map-plugin.zip) · [Try the offline demo](https://github.com/A1les/codex-chat-map/releases/latest/download/chat-map-demo.html) · [Releases](https://github.com/A1les/codex-chat-map/releases)
 
-**Open a Codex section and see what you worked on, where it branched and how far each thread got.**
+**Turn the chat list in a Codex section into a tree.** See which chats continued earlier work, which ran in parallel and which stood alone.
 
-A few days away from a project can turn your sidebar into a puzzle. Which “Keep going” picked up the earlier experiment? Were those two “Try again” chats parallel approaches? Did the side investigation lead anywhere?
+![Eleven chats in a single sidebar list move into a tree rooted at Mobile robot arm. Gripper setup (2) becomes Stack the blocks on the fork between the gripper test and the walkthrough.](docs/chat-map-en.gif)
 
-Chat Map turns one project or section into a tree. **The section is the root. Each card is one chat.** A short title and outcome tell you what happened. Follow a branch to see how the work developed, or open a one-off question directly under the root. Your original chats and titles stay intact.
+Watch the blue outline around **Gripper setup (2)**. The card reveals what that chat accomplished. It branched from the gripper test to stack two blocks. The next chat used the replay to write a walkthrough.
 
-![A tree of 11 chats in a robot project. Collapse to the top level, follow a fork from testing the gripper to stacking blocks, then inspect the turns and files.](docs/chat-map-en.gif)
+The section is the root. Each chat appears once, with a short title and its outcome. Open a card to see the turns and files. Your original Codex titles and conversations stay intact.
 
 ## Explore a section
 
-Download the [offline demo](https://github.com/A1les/codex-chat-map/releases/latest/download/chat-map-demo.html) and open it in your browser. Toggle **Original list** at the top right to compare the tree with the original 11 chat titles.
+Download the [offline demo](https://github.com/A1les/codex-chat-map/releases/latest/download/chat-map-demo.html) and open it in your browser. Select **Original list** at the top right, then **View the project tree**. The animation uses a few different example titles to illustrate how similar names can hide different tasks.
 
 1. **Survey the project.** Click **Top level** at the bottom left. Five chats sit directly under the root. Two of them, **Trace fan noise** and **Compare gamepads**, were self-contained questions.
 2. **Follow a branch.** Click the arrow on **Test the gripper**. A blue dashed **Fork** leads to **Stack the blocks**. Expand it to see how the replay became a walkthrough. Open the stacking card to compare a screenshot of the first attempt with the successful replay.
