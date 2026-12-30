@@ -4,6 +4,7 @@ import {
   applyHostStyleVariables,
   applyHostFonts,
 } from '@modelcontextprotocol/ext-apps';
+import { keywords, findChat } from './chat-search.mjs';
 import { renderBoard } from './board-view.mjs';
 import { tr } from './ui-labels.mjs';
 import { language, setLanguage, setHostLocale, t } from './i18n.mjs';
@@ -38,9 +39,9 @@ import {
 import { savedCatalog } from './saved-catalog.mjs';
 import { fillModelMenu } from './model-menu.mjs';
 
-const app = new App({ name: 'Chat Map', version: '0.9.1' }, {});
+const app = new App({ name: 'Chat Map', version: '0.10.0' }, {});
 const root = document.getElementById('app');
-root.dataset.version = '0.9.1';
+root.dataset.version = '0.10.0';
 function updateLabels() {
   document.documentElement.lang = language() === 'zh' ? 'zh-CN' : 'en';
   document.title = tr('聊天地图');
@@ -261,6 +262,8 @@ async function call(name, args = {}) {
 }
 function ingest(result) {
   if (!Array.isArray(result?.chats) || !result.layout) throw Error(tr('无法读取聊天地图。'));
+  scan = null;
+  transcripts.clear();
   data = result;
   if (data.savedOnly) Object.assign(data, savedCatalog(result.layout));
   root.dataset.sectionFlowVersion = String(result.sectionFlowVersion || 1);
@@ -473,7 +476,9 @@ function selectChat(id) {
 function keepSelectionVisible() {
   requestAnimationFrame(() => {
     const rect = canvas?.rectFor(selectedNode);
-    if (rect) canvas.ensureVisible(rect);
+    if (query && hitsByChat.size === 1 && !window.matchMedia('(max-width: 740px)').matches)
+      canvas?.fit?.();
+    else if (rect) canvas.ensureVisible(rect);
   });
 }
 function selectNode(id) {
@@ -495,6 +500,7 @@ function selectNode(id) {
 }
 function setScope(key) {
   scope = key;
+  scan = null;
   connectingFrom = null;
   query = '';
   selected = null;
@@ -985,9 +991,32 @@ function renderHeader() {
   input.placeholder = tr('搜索本分区');
   input.setAttribute('aria-label', tr('搜索本分区'));
   input.value = query;
+  input.maxLength = 256;
+  input.title = t(
+    '搜标题、逐轮产出或文件名，按回车选中首项',
+    'Search titles, turns or files. Press Enter to select the first match.',
+  );
   input.oninput = () => {
-    query = input.value;
+    query = input.value.trim();
+    scan = null;
+    if (mode === 'chat') {
+      mode = 'canvas';
+      header.querySelectorAll('.view-tabs button[aria-pressed]').forEach((b, i) => {
+        b.setAttribute('aria-pressed', String(i === 0));
+        b.classList.toggle('active', i === 0);
+      });
+    }
+    if (query) {
+      panel = selected = selectedNode = null;
+      original.disabled = true;
+    }
     renderContent();
+  };
+  input.onkeydown = (e) => {
+    if (e.key === 'Enter' && !e.isComposing && query) {
+      const first = visibleChats()[0];
+      if (first) selectChat(first.id);
+    }
   };
   search.append(icon('search'), input);
   const overview = button(
@@ -1074,17 +1103,183 @@ function render() {
   renderHeader();
   renderContent();
 }
-function visibleChats() {
-  const q = query.toLocaleLowerCase();
-  return allChats().filter(
-    (c) =>
-      !q ||
-      `${c.title} ${displayTitle(c)} ${outcome(c)} ${resultsFor(c)
-        .map((a) => a.label)
-        .join(' ')}`
-        .toLocaleLowerCase()
-        .includes(q),
+let hitsByChat = new Map(),
+  scan = null;
+function updateMatches() {
+  hitsByChat = new Map();
+  if (!query) return;
+  const terms = keywords(query);
+  const nodes = new Map(
+    Object.values(board().nodes)
+      .filter((n) => n.type === 'chat')
+      .map((n) => [n.chatId, n]),
   );
+  for (const chat of allChats()) {
+    const saved = findChat(
+      terms,
+      chat,
+      annotation(chat.id),
+      layout.turnSummaries,
+      nodes.get(chat.id),
+      transcripts.get(chat.id)?.rounds,
+    );
+    const original =
+      scan?.query === query && scan.scope === scope ? scan.results.get(chat.id) || [] : [];
+    const hits = original.length
+      ? [...original, ...saved.filter((h) => h.id && !original.some((r) => r.id === h.id))]
+      : saved;
+    if (hits.length) hitsByChat.set(chat.id, hits);
+  }
+}
+function visibleChats() {
+  const chats = allChats();
+  return query
+    ? chats
+        .filter((c) => hitsByChat.has(c.id))
+        .sort((a, b) => hitsByChat.get(b.id)[0].score - hitsByChat.get(a.id)[0].score)
+    : chats;
+}
+async function scanSection() {
+  const ids = allChats().map((c) => c.id);
+  const job = (scan = { scope, query, done: 0, failed: 0, results: new Map(), running: true });
+  renderContent();
+  for (let i = 0; i < ids.length; i += 8) {
+    const batch = ids.slice(i, i + 8);
+    try {
+      const response = await call('search_chat_map_turns', {
+        sectionKey: scope,
+        ids: batch,
+        query,
+        language: language(),
+      });
+      if (scan !== job) return;
+      for (const r of response.rows) job.results.set(r.chatId, r.hits);
+      job.failed += response.failed;
+    } catch {
+      job.failed += batch.length;
+    }
+    if (scan !== job) return;
+    job.done += batch.length;
+    if (job.done < ids.length) renderContent();
+  }
+  job.running = false;
+  renderContent();
+}
+function searchInfo(content) {
+  const bar = el('div', 'search-info');
+  const count = hitsByChat.size;
+  const label = el(
+    'span',
+    '',
+    count
+      ? t('匹配 ' + count + ' 个聊天', count === 1 ? '1 matching chat' : count + ' matching chats')
+      : t('未找到匹配的聊天', 'No matching chats'),
+  );
+  label.setAttribute('role', 'status');
+  bar.append(label);
+  if (count > 1) {
+    const matches = visibleChats();
+    const next = button(
+      t('下一个', 'Next chat'),
+      () => {
+        const i = matches.findIndex((c) => c.id === selected);
+        selectChat(matches[(i + 1) % matches.length].id);
+      },
+      'quiet',
+    );
+    bar.append(next);
+  }
+  if (!data.savedOnly && allChats().length) {
+    if (scan?.running) {
+      bar.append(
+        el('span', 'muted', scan.done + ' / ' + allChats().length),
+        button(
+          t('停止', 'Stop'),
+          () => {
+            scan = null;
+            renderContent();
+          },
+          'quiet',
+        ),
+      );
+    } else if (scan && !scan.failed) {
+      bar.append(el('span', 'muted', t('已查本分区原文', 'Searched original turns')));
+    } else {
+      if (scan?.failed)
+        bar.append(el('span', 'muted', t(scan.failed + ' 个聊天读取失败', scan.failed + ' unread')));
+      const more = button(
+        t('查本分区原文', 'Search original turns'),
+        scanSection,
+        'quiet search-originals',
+      );
+      more.title = t(
+        '在本机查找本分区各轮用户请求和最终回复，不调用模型',
+        'Search requests and final replies locally in this section. No model call.',
+      );
+      bar.append(more);
+    }
+  }
+  bar.append(
+    iconButton('close', t('清空搜索', 'Clear search'), () => {
+      query = '';
+      scan = null;
+      renderHeader();
+      renderContent();
+    }),
+  );
+  content.append(bar);
+}
+function showMatches(body, chat) {
+  const matches = hitsByChat.get(chat.id);
+  if (!query || !matches?.length) return;
+  const box = el('section', 'turn-match');
+  let index = 0;
+  function show() {
+    const hit = matches[index];
+    const top = el('div', 'match-heading');
+    const title =
+      hit.index != null
+        ? t('命中第 ' + (hit.index + 1) + ' 轮', 'Match in turn ' + (hit.index + 1))
+        : t('匹配内容', 'Match');
+    top.append(el('strong', '', title + (hit.inherited ? tr(' · 继承') : '')));
+    if (matches.length > 1)
+      top.append(
+        button(
+          t('下一条', 'Next') + ' ' + (index + 1) + '/' + matches.length,
+          () => {
+            index = (index + 1) % matches.length;
+            show();
+          },
+          'quiet',
+        ),
+      );
+    box.replaceChildren(top, el('p', '', hit.snippet));
+    const row = el('div', 'match-actions');
+    if (hit.id) {
+      row.append(
+        button(
+          t('查看本轮原文', 'View original turn'),
+          () => showRoundSource(chat, hit),
+          'quiet view-match',
+        ),
+      );
+      const a = annotation(chat.id);
+      const round = a.rounds?.find((r) => r.id === hit.id) || { id: hit.id };
+      const files = roundArtifacts(round, a, layout.turnSummaries?.[hit.id]);
+      const file =
+        files.find((f) => f.target === hit.snippet || f.label === hit.snippet) ||
+        files.find((f) => f.target.toLowerCase().includes(query.toLowerCase())) ||
+        files[0];
+      if (file) {
+        const b = button(fileName(file.target), () => openArtifact(chat, file), 'quiet match-file');
+        b.title = file.target;
+        row.append(b);
+      }
+    }
+    box.append(row, el('small', 'muted', t('原聊天 · ', 'Original chat · ') + chat.title));
+  }
+  show();
+  body.append(box);
 }
 function renderContent() {
   canvas?.destroy();
@@ -1093,6 +1288,8 @@ function renderContent() {
   const content = document.getElementById('content');
   if (!content) return;
   content.replaceChildren();
+  if (!query) scan = null;
+  if (scope && mode !== 'chat') updateMatches();
   if (!scope) {
     const box = el('section', 'empty-state');
     box.append(
@@ -1121,6 +1318,7 @@ function renderContent() {
     content.append(status);
     paintStatus();
   } else renderCanvas(content, allChats());
+  if (query && mode !== 'chat' && scope) searchInfo(content);
   renderInspector();
 }
 function renderList(content, chats) {
@@ -1131,7 +1329,7 @@ function renderList(content, chats) {
     const a = annotation(c.id);
     row.append(
       el('span', 'row-title', displayTitle(c)),
-      el('p', 'row-summary', outcome(c)),
+      el('p', 'row-summary', hitsByChat.get(c.id)?.[0]?.snippet || outcome(c)),
       el(
         'span',
         'row-meta',
@@ -1164,7 +1362,7 @@ function renderCanvas(content, chats) {
   const narrow = window.matchMedia('(max-width: 740px)').matches && value.chatGraph.mode === 'relations';
   const view = narrow ? narrowSectionView(value, root.clientWidth) : value;
   const key = `section-flow:${narrow ? 'vertical' : 'horizontal'}:${value.chatGraph.mode}:${cameraKey()}`,
-    initial = cameras.get(key) || localRead(`chat-map-v5-camera:${key}`);
+    initial = query ? undefined : cameras.get(key) || localRead(`chat-map-v5-camera:${key}`);
   canvas = renderBoard({
     content,
     board: view,
@@ -1178,6 +1376,7 @@ function renderCanvas(content, chats) {
       button,
       icon,
       iconButton,
+      hitsByChat,
       titleFor: nodeTitle,
       textFor: nodeText,
       resultsFor: nodeResults,
@@ -1186,6 +1385,7 @@ function renderCanvas(content, chats) {
       analysis,
     },
     onView: (c) => {
+      if (query) return;
       cameras.set(key, c);
       clearTimeout(viewTimer);
       viewTimer = setTimeout(() => localWrite(`chat-map-v5-camera:${key}`, c), 250);
@@ -1818,6 +2018,7 @@ function renderInspector() {
   }
   const a = c ? annotation(c.id) : null;
   if (c) {
+    showMatches(body, c);
     renderProcess(body, c);
     return;
   }
@@ -2373,6 +2574,7 @@ let pendingTurn = null;
 function showRoundSource(c, r) {
   selected = c.id;
   pendingTurn = { chatId: c.id, id: r.id };
+  if (scan?.results.has(c.id)) transcripts.delete(c.id);
   mode = 'chat';
   renderHeader();
   renderContent();
@@ -2562,6 +2764,7 @@ function renderChatView(content) {
   for (const [i, r] of state.rounds.entries()) {
     const section = el('section', 'transcript-round');
     section.id = `source-round:${r.id}`;
+    if (pendingTurn?.id === r.id && pendingTurn.chatId === c.id) section.classList.add('matched-source');
     section.append(
       el(
         'h2',
@@ -2582,7 +2785,16 @@ function renderChatView(content) {
   }
   if (!state.rounds.length) view.append(el('p', 'empty-note', tr('这条聊天还没有对话。')));
   if (pendingTurn?.chatId === c.id) {
-    document.getElementById(`source-round:${pendingTurn.id}`)?.scrollIntoView({ block: 'start' });
+    const target = document.getElementById(`source-round:${pendingTurn.id}`);
+    if (target) target.scrollIntoView({ block: 'center' });
+    else
+      view.prepend(
+        el(
+          'p',
+          'muted',
+          t('原轮次已变化，请刷新后重新搜索。', 'Turn unavailable. Refresh and search again.'),
+        ),
+      );
     pendingTurn = null;
   }
 }

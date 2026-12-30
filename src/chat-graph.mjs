@@ -241,5 +241,7 @@ export function roundArtifacts(round, annotation, summary) {
   for (const r of annotation?.analysis?.keyResults || [])
     for (const a of r.artifacts || [])
       if (ids.has(a.turnId) && a.status !== 'planned' && !found.has(a.target)) found.set(a.target, a);
+  for (const a of annotation?.artifacts || [])
+    if (ids.has(a.turnId) && a.status !== 'planned' && !found.has(a.target)) found.set(a.target, a);
   return [...found.values()];
 }

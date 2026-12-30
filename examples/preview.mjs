@@ -172,6 +172,23 @@ export function showFile(file, t) {
       overhead(t, file.target === 'demo/target.svg');
       add('p', file.evidence);
       break;
+    case 'demo/grip-times.csv':
+      add(
+        'p',
+        t(
+          'Fictional timing data from a separate trial, independent of the stacking replay.',
+          '这是一次独立试抓的虚构记录，计时与叠放回放无关。',
+        ),
+      );
+      add(
+        'pre',
+        t(
+          'block,close_start_s,lift_off_s,elapsed_s\nred,2.40,3.64,1.24',
+          '积木,开始闭合(秒),离开台面(秒),耗时(秒)\n红块,2.40,3.64,1.24',
+        ),
+      );
+      add('p', file.evidence);
+      break;
     case 'demo/labels.csv':
       add(
         'pre',

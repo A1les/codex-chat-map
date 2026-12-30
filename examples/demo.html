@@ -23,11 +23,38 @@
     .caption{font-size:12px;color:var(--muted);margin:12px 0 0}
     #subject{overflow-wrap:anywhere}
     @media(max-width:660px){header{padding:0 8px;gap:5px;font-size:12px}#notice{display:none}nav{gap:1px}}
+    #before {display:grid;grid-template-columns:minmax(230px,29%) 1fr;min-height:0;flex:1}
+    #before[hidden], iframe[hidden]{display:none}
+    #originals {padding:32px 17px;background:light-dark(#f8f8f8,#202020);border-right:1px solid var(--line);overflow:auto}
+    #project {display:flex;align-items:center;gap:9px;padding:8px 12px;margin-bottom:12px;font-size:16px}
+    #project svg {width:21px}
+    #chats button{display:flex;width:100%;align-items:center;justify-content:space-between;padding:11px 12px;gap:10px;font-size:15px;text-align:left}
+    #chats small,#eyebrow,#hint {color:var(--muted)}
+    #chats small{font-size:13px;font-variant-numeric:tabular-nums}
+    #problem{display:flex;flex-direction:column;align-items:flex-start;justify-content:center;padding:8%;overflow:auto}
+    #eyebrow {font-size:15px;font-weight:500}
+    #problem h1{font-size:clamp(24px,3.5vw,42px);line-height:1.22;letter-spacing:-.035em;margin:15px 0 10px;text-wrap:balance;max-width:24ch;font-weight:600}
+    #problem p{font-size:17px;line-height:1.6;max-width:48ch;margin:0 0 25px}
+    #start{font-weight:500;background:var(--ink);color:var(--base);font-size:16px;padding:10px 17px;border-radius:12px}
+    #start:hover{opacity:.82}
+    @media(max-width:660px){#before{display:flex;flex-direction:column-reverse}#originals{flex:1;padding:8px}#problem{padding:24px 18px}#problem p{font-size:14px;margin-bottom:16px}#start{font-size:14px}#name{display:none}}
   </style>
 </head>
 <body>
-  <header><strong id="name">Chat Map · Demo</strong><span id="notice"></span><nav><a id="language"></a><button id="reset"></button></nav></header>
-  <iframe title="Chat Map"></iframe>
+  <header><strong id="name">Chat Map · Demo</strong><span id="notice"></span><nav><button id="toggle"></button><a id="language"></a><button id="reset"></button></nav></header>
+  <main id="before">
+    <aside id="originals">
+      <strong id="project"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><path d="M2 7V5a2 2 0 012-2h6l3 3h7a2 2 0 012 2v11a2 2 0 01-2 2H4a2 2 0 01-2-2V7Zm0 2h20"/></svg><span></span></strong>
+      <div id="chats"></div>
+    </aside>
+    <section id="problem">
+      <div id="eyebrow"></div>
+      <h1></h1>
+      <p id="hint"></p>
+      <button id="start"></button>
+    </section>
+  </main>
+  <iframe title="Chat Map" hidden></iframe>
   <dialog><div class="row"><strong id="subject"></strong><button id="close-preview">×</button></div><div id="sample"></div><p class="caption"></p></dialog>
   <script type="module" src="/demo.mjs"></script>
 </body>

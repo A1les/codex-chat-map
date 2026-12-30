@@ -1,6 +1,6 @@
 // Exercise the distributed server through MCP without opening a user's index.
 import assert from 'node:assert/strict';
-import { mkdtemp, readFile, rm } from 'node:fs/promises';
+import { copyFile, mkdtemp, readFile, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -19,10 +19,13 @@ assert.equal(manifest.version, pkg.version);
 const dir = await mkdtemp(join(tmpdir(), 'chat-map-smoke-'));
 const client = new Client({ name: 'chat-map-check', version: pkg.version });
 try {
+  // Running node app-server --stdio here reads the fixture, never a real profile.
+  await copyFile(join(root, 'tests/fixtures/search-server.cjs'), join(dir, 'app-server'));
   const transport = new StdioClientTransport({
+    cwd: dir,
     command: process.execPath,
     args: [join(root, 'plugins', 'chat-map', 'dist', 'server.mjs')],
-    env: { CODEX_HOME: dir, CHAT_MAP_CODEX_HOME: dir },
+    env: { CODEX_HOME: dir, CHAT_MAP_CODEX_HOME: dir, CHAT_MAP_CODEX_BIN: process.execPath },
   });
   await client.connect(transport);
   assert.equal(client.getServerVersion().version, pkg.version);
@@ -41,6 +44,17 @@ try {
     html.includes(pkg.version) && html.includes('model-button') && html.includes('load_chat_map'),
   );
   assert.doesNotMatch(html, /local-section-review|CHAT_MAP_CODEX_HOME|file:\/\/\//);
+  const search = (ids) =>
+    client.callTool({
+      name: 'search_chat_map_turns',
+      arguments: { sectionKey: 'section:alpha', ids, query: 'import latency', language: 'en' },
+    });
+  const match = (await search(['alpha'])).structuredContent;
+  assert.equal(match.failed, 0);
+  assert.equal(match.rows.length, 1);
+  assert.equal(match.rows[0].hits[0].id, 'alpha-1');
+  assert.match(match.rows[0].hits[0].snippet, /135 ms/);
+  assert.equal((await search(['alpha', 'beta'])).isError, true);
   const state = await client.callTool({ name: 'read_chat_map_state', arguments: {} });
   assert.equal(state.structuredContent.revision, 0);
   assert.deepEqual(state.structuredContent.layout.boards, {});

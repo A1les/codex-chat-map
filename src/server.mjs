@@ -1,6 +1,7 @@
 import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { StdioServerTransport } from '@modelcontextprotocol/sdk/server/stdio.js';
 import { z } from 'zod';
+import { searchOriginals } from './chat-search.mjs';
 import { readFile } from 'node:fs/promises';
 import { listChats, readChats } from './catalog.mjs';
 import { createStore } from './store.mjs';
@@ -12,8 +13,8 @@ import { collectRounds, detailedWorker } from './section-design.mjs';
 import { savedCatalog } from './saved-catalog.mjs';
 import { listSummaryModels, resolveSummaryModel } from './summary-models.mjs';
 
-const URI = 'ui://chat-map/canvas-0.9.1.html';
-const server = new McpServer({ name: 'Chat Map', version: '0.9.1' });
+const URI = 'ui://chat-map/canvas-0.10.0.html';
+const server = new McpServer({ name: 'Chat Map', version: '0.10.0' });
 const store = createStore();
 const previous = store.read();
 if (previous.layout.canvasVersion !== 4) {
@@ -277,6 +278,29 @@ server.registerTool(
     _meta: appOnly,
   },
   startSummary,
+);
+server.registerTool(
+  'search_chat_map_turns',
+  {
+    title: 'Find turns in a section',
+    inputSchema: {
+      sectionKey: z.string(),
+      ids: z.array(z.string()).min(1).max(8),
+      query: z.string().trim().min(1).max(256),
+      language: languageArg,
+    },
+    annotations: { readOnlyHint: true, openWorldHint: false },
+    _meta: appOnly,
+  },
+  async ({ sectionKey, ids, query, language }) => {
+    const catalog = await data(false, language);
+    const chats = catalog.chats.filter((c) => c.sectionKey === sectionKey && ids.includes(c.id));
+    if (chats.length !== ids.length)
+      throw Error(language === 'en' ? 'Refresh this section.' : '请刷新本分区。');
+    const records = await readChats(ids, language);
+    const sources = new Map(records.map((r) => [r.id, r.error ? r : { rounds: collectRounds(r) }]));
+    return result(searchOriginals(query, chats, sources));
+  },
 );
 server.registerTool(
   'read_chat_map_chat',

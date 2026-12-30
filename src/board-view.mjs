@@ -1,4 +1,5 @@
 import { createViewport, screenToWorld } from './viewport.mjs';
+import { shortMatch } from './chat-search.mjs';
 import { tr } from './ui-labels.mjs';
 import { t } from './i18n.mjs';
 import { descendants, addEdge, localizedBoardText } from './board.mjs';
@@ -52,9 +53,11 @@ export function renderBoard({
           .filter(
             (n) =>
               !query ||
-              `${titleFor(n)} ${textFor(n)} ${n.note || ''} ${chatMap.get(n.chatId)?.title || ''} ${(n.topics || []).join(' ')}`
-                .toLocaleLowerCase()
-                .includes(query.toLocaleLowerCase()),
+              (n.type === 'chat'
+                ? h.hitsByChat.has(n.chatId)
+                : `${titleFor(n)} ${textFor(n)} ${n.note || ''} ${(n.topics || []).join(' ')}`
+                    .toLocaleLowerCase()
+                    .includes(query.toLocaleLowerCase())),
           )
           .map((n) => n.id),
       );
@@ -159,9 +162,18 @@ export function renderBoard({
       card.dataset.chatId = n.chatId;
       const title = el('h2', 'work-title', copy.title);
       title.title = copy.title;
-      const result = button('', () => onResults(n.id), 'work-output');
-      result.title = copy.output + tr(' · 查看文件与结果');
-      result.append(icon('output'), el('span', '', copy.output));
+      const hit = query && h.hitsByChat.get(n.chatId)?.[0];
+      if (hit) card.classList.add('search-hit');
+      const result = button('', () => (hit ? onSelect(n.id) : onResults(n.id)), 'work-output');
+      result.title = hit ? hit.snippet : copy.output + tr(' · 查看文件与结果');
+      const label =
+        hit?.index != null
+          ? t('第 ' + (hit.index + 1) + ' 轮 · ', 'Turn ' + (hit.index + 1) + ' · ')
+          : '';
+      result.append(
+        icon(hit ? 'search' : 'output'),
+        el('span', '', hit ? label + shortMatch(hit) : copy.output),
+      );
       card.append(title, result);
       const actions = el('div', 'card-actions');
       actions.append(

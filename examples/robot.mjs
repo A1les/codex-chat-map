@@ -28,8 +28,8 @@ export function robotProject(language = 'en') {
   const story = {
     headline: t('Stack red on blue', '把红块放到蓝块上'),
     throughline: t(
-      'The camera identifies the blue target. A separate chat tests the gripper. A fork combines both results and compares two placements. The replay shows why the second one works.',
-      '先用相机标出蓝块中心，另一组聊天单独调试夹爪。沿试抓聊天分出一个新聊天，结合视觉定位对比两次落点。打开回放可以看到红块是怎样叠上去的。',
+      'Vision locates the blue block. The arm uses that target to stack the blocks. Separate tests check how long the grasp takes and whether the block slips.',
+      '视觉定位组标出蓝块中心，机械臂组据此调整叠放动作。测试记录组另做试抓，记录耗时并检查积木是否滑动。',
     ),
     stages: [
       {
@@ -48,12 +48,33 @@ export function robotProject(language = 'en') {
           '试抓红块，对比落点，保留回放和演示步骤。',
         ),
       },
+      {
+        label: t('Test records', '测试记录'),
+        chatIds: ['tests', 'timing', 'checks'],
+        summary: t(
+          'Time a separate grasp and check for slippage.',
+          '单独计时，检查提起后是否打滑。',
+        ),
+      },
     ],
   };
   layout.sectionNotes[sectionKey] = t(
     'Illustrated example. The robot stays still while its arm moves the red block.',
     '示意案例。小车保持静止，机械臂将红块移到蓝块上。',
   );
+
+  // The native titles give few clues. The map uses the prepared summaries below.
+  const originalTitles = {
+    vision: t('Take a look', '帮我看看'),
+    colors: t('Is this right?', '这样对吗'),
+    target: t('Something looks off', '这里不太对'),
+    grip: t('Keep going', '继续'),
+    stack: t('Try once more', '再试试'),
+    guide: t('Quick recap', '整理一下'),
+    tests: t('Another look', '再看看'),
+    timing: t('Try again', '再试一次'),
+    checks: t('Check again', '再检查一次'),
+  };
 
   function chat(id, title, output, turns, forkedFromId = null) {
     const createdAt = generatedAt / 1000 + chats.length * 3600;
@@ -111,7 +132,7 @@ export function robotProject(language = 'en') {
     const updatedAt = createdAt + 120;
     chats.push({
       id,
-      title: own[0].request,
+      title: originalTitles[id],
       sectionKey,
       sectionName: section.name,
       section,
@@ -263,6 +284,71 @@ export function robotProject(language = 'en') {
     ],
   );
 
+  chat('tests', t('Plan the tests', '制定测试计划'), t('Timing and stability', '计时与稳定性检查'), [
+    [
+      t('Test plan', '测试计划'),
+      t('What should we record in a separate trial?', '单独做一次试抓，需要记录什么？'),
+      t('Separated the lift from the hold that follows.', '把提起和悬停分开检查。'),
+      t(
+        'Time the lift from the start of jaw closure. Then check for slippage during a two-second hold.',
+        '从夹爪开始闭合时计时，提起后再悬停两秒，检查积木是否滑动。',
+      ),
+      'test-plan.md',
+      'report',
+    ],
+  ]);
+  chat('timing', t('Time the grasp', '测量抓取耗时'), t('Timing log saved', '已保存计时表'), [
+    [
+      t('Start and stop events', '计时起止点'),
+      t('When should the timer start and stop?', '从哪一刻计到哪一刻？'),
+      t('Identified two events in the test plan.', '按测试计划选定两个时刻。'),
+      t(
+        'Start when the gripper begins to close. Stop when the block clears the table.',
+        '夹爪开始闭合时启动计时，积木离开台面时停止。',
+      ),
+      'timer-events.md',
+      'report',
+    ],
+    [
+      t('Grasp timing log', '抓取计时表'),
+      t('How much time did it take to grasp the red block?', '抓取红块耗时多久？'),
+      t(
+        'Subtracted the start time of 2.40 s from the lift-off time of 3.64 s.',
+        '用红块离开台面的时刻 3.64 秒减去夹爪开始闭合的时刻 2.40 秒。',
+      ),
+      t(
+        'The time from the start of gripper closure to red block lift-off was 1.24 seconds.',
+        '从夹爪开始闭合到红块离开台面，耗时 1.24 秒。',
+      ),
+      'grip-times.csv',
+      'data',
+    ],
+    [
+      t('Timing notes', '计时说明'),
+      t('Does that include the hold and the move?', '悬停和移动也算进去了吗？'),
+      t('Checked which steps follow lift-off.', '核对离开台面后的动作。'),
+      t(
+        'The timer stops before the hold. It excludes transport and placement as well.',
+        '悬停前计时已经结束，后续移动和放置也不计入。',
+      ),
+      'timing-notes.md',
+      'report',
+    ],
+  ]);
+  chat('checks', t('Check for slippage', '检查夹持稳定性'), t('No slip observed', '悬停时未见滑动'), [
+    [
+      t('Hold check', '悬停记录'),
+      t('Did the block slip during the hold?', '悬停时积木有没有往下滑？'),
+      t('Compared the block with the fingertip marks.', '对比悬停前后积木与指尖标记的相对位置。'),
+      t(
+        'The block stayed level with the fingertip marks throughout the two-second hold.',
+        '悬停两秒期间，积木上沿始终与指尖标记齐平。',
+      ),
+      'hold-check.md',
+      'report',
+    ],
+  ]);
+
   function link(fromChatId, toChatId, type, label, explanation, turn = 1) {
     relationships.push({
       fromChatId,
@@ -312,6 +398,20 @@ export function robotProject(language = 'en') {
     'reference',
     t('Replay', '回放'),
     t('The walkthrough follows the corrected replay.', '讲解稿参考了调整后的叠放回放。'),
+  );
+  link(
+    'tests',
+    'timing',
+    'flow',
+    t('Timer', '计时'),
+    t('The test plan defines when to start the timer.', '根据测试计划确定计时起点。'),
+  );
+  link(
+    'tests',
+    'checks',
+    'flow',
+    t('Hold', '悬停'),
+    t('The test plan calls for a two-second hold.', '按测试计划悬停两秒并检查稳定性。'),
   );
   const plan = { story, chats: cards, relationships, model, language, generatedAt };
   const board = toChatGraph(null, chats, layout, plan);

@@ -1,3 +1,4 @@
+import { searchOriginals } from '../src/chat-search.mjs';
 import { mergeLayouts } from '../src/merge.mjs';
 import { showFile, showChat } from './preview.mjs';
 
@@ -11,10 +12,7 @@ document.documentElement.lang = lang;
 document.documentElement.style.colorScheme = theme;
 document.title = t('Chat Map · Demo', '聊天地图 · 演示');
 label('#name', document.title);
-label(
-  '#notice',
-  t('Try “Stack the blocks” → “Stacking replay”', '试一试，点开「调试积木叠放」→「叠放回放」'),
-);
+label('#notice', t('Fictional project · Offline', '虚构项目 · 离线演示'));
 label('#reset', t('Reset', '重置'));
 label('#language', t('简体中文', 'English'));
 document.querySelector('#language').href = '?lang=' + t('zh', 'en') + '&theme=' + theme;
@@ -25,8 +23,8 @@ document.querySelector('#close-preview').onclick = () => document.querySelector(
 label(
   '.caption',
   t(
-    'LanderPi · 3D simulation with Hiwonder models. Fictional chats and files.',
-    'LanderPi · 使用 Hiwonder 模型的三维仿真。聊天与文件均为虚构。',
+    'Fictional chats, measurements and files. Simulation uses Hiwonder LanderPi models.',
+    '聊天、数值和文件均为虚构。仿真使用 Hiwonder LanderPi 模型。',
   ),
 );
 
@@ -48,6 +46,49 @@ const embedded = globalThis.chatMapExample;
 const { transcripts, ...sample } = embedded
   ? embedded[lang]
   : await (await fetch('/data/' + lang)).json();
+const before = document.querySelector('#before');
+const toggle = document.querySelector('#toggle');
+label('#project span', sample.chats[0].sectionName);
+label('#eyebrow', t('A week later · 9 chats, one project', '一周后 · 同一项目，9 个聊天'));
+label('#problem h1', t('How long did it take to pick up the red block?', '抓红块用了多久？'));
+label(
+  '#hint',
+  t(
+    'You remember measuring it. Was it in “Try again”, “Keep going” or another chat?',
+    '记得上周测过，可哪条聊天里有结果？',
+  ),
+);
+label('#start', t('See these chats on a map  →', '把这些聊天放到地图上  →'));
+for (const chat of [...sample.chats].sort((a, b) => b.updatedAt - a.updatedAt)) {
+  const row = document.createElement('button');
+  row.dataset.original = chat.id;
+  const when = document.createElement('small');
+  when.textContent = new Date(chat.updatedAt * 1000).toISOString().slice(11, 16);
+  row.append(chat.title, when);
+  row.onclick = () => showChat(chat, transcripts[chat.id].rounds, t);
+  document.querySelector('#chats').append(row);
+}
+function showMap(active) {
+  before.hidden = active;
+  frame.hidden = !active;
+  toggle.textContent = active ? t('Original list', '原始列表') : t('Map', '地图');
+  label(
+    '#notice',
+    active
+      ? t(
+          'Sample data · Search “red block time” or explore a branch',
+          '虚构数据 · 试搜「红块 耗时」，也可以沿分支找',
+        )
+      : t('Fictional project · Offline', '虚构项目 · 离线演示'),
+  );
+  if (active && !frame.hasAttribute('srcdoc') && !frame.hasAttribute('src')) {
+    if (embedded) frame.srcdoc = embedded.ui;
+    else frame.src = '/ui';
+  }
+}
+toggle.onclick = () => showMap(!before.hidden);
+document.querySelector('#start').onclick = () => showMap(true);
+showMap(params.get('view') === 'map');
 const models = [
   { model: 'demo-quick', displayName: t('Demo · Quick', '演示 · 快速') },
   { model: 'demo-detailed', displayName: t('Demo · Detailed', '演示 · 详细') },
@@ -73,6 +114,12 @@ function call(name, args) {
       }
       return { ...state(), conflicts };
     }
+    case 'search_chat_map_turns':
+      return searchOriginals(
+        args.query,
+        sample.chats.filter((c) => c.sectionKey === args.sectionKey && args.ids.includes(c.id)),
+        new Map(Object.entries(transcripts)),
+      );
     case 'read_chat_map_chat':
       return transcripts[args.id] || { id: args.id, rounds: [] };
     case 'open_chat_map_artifact': {
@@ -157,5 +204,3 @@ window.addEventListener('message', (event) => {
     reply({ isError: !chat });
   } else if (m.id != null) reply({});
 });
-if (embedded) frame.srcdoc = embedded.ui;
-else frame.src = '/ui';

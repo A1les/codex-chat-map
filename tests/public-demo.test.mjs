@@ -1,6 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { robotProject } from '../examples/robot.mjs';
+import { sectionFlow, SECTION_START } from '../src/section-flow.mjs';
 import { readFileSync } from 'node:fs';
 import { validateLayout } from '../src/store.mjs';
 import { extractInsight, safeText } from '../src/insights.mjs';
@@ -11,10 +12,25 @@ test('the demo is bilingual, self-contained, and keeps native forks apart from c
   for (const lang of ['en', 'zh']) {
     const fixture = robotProject(lang);
     validateLayout(fixture.layout);
-    assert.equal(fixture.chats.length, 6);
+    assert.equal(fixture.chats.length, 9);
     assert.equal(fixture.chats.find((t) => t.id === 'stack').forkedFromId, 'grip');
     assert.equal(fixture.layout.annotations.stack.analysis.language, lang);
     const board = fixture.layout.boards['section:robot'];
+    const { children } = sectionFlow(board);
+    const groups = board.chatGraph.story.stages.map((s) => s.chatIds);
+    assert.deepEqual(groups, [
+      ['vision', 'colors', 'target'],
+      ['grip', 'stack', 'guide'],
+      ['tests', 'timing', 'checks'],
+    ]);
+    assert.deepEqual(children.get(SECTION_START), groups.map(([id]) => 'chat:' + id));
+    for (const [root, ...ids] of groups) {
+      assert.deepEqual(children.get('chat:' + root), ids.map((id) => 'chat:' + id));
+    }
+    for (const { id, title } of fixture.chats) {
+      assert.ok(title);
+      assert.notEqual(title, fixture.layout.annotations[id].analysis.title);
+    }
     const link = Object.values(board.edges).find(
       (e) => e.from === 'chat:target' && e.to === 'chat:stack',
     );
@@ -36,6 +52,25 @@ test('the demo is bilingual, self-contained, and keeps native forks apart from c
     assert.equal(Object.keys(fixture.layout.autoSummaries).length, 0);
   }
   assert.notEqual(robotProject('zh').chats[0].sectionName, robotProject('en').chats[0].sectionName);
+});
+
+test('the timing result and CSV belong to the middle turn of a separate trial', () => {
+  for (const lang of ['en', 'zh']) {
+    const { chats, transcripts, layout } = robotProject(lang);
+    const timing = chats.find((chat) => chat.id === 'timing');
+    assert.equal(timing.title, lang === 'zh' ? '再试一次' : 'Try again');
+    assert.equal(timing.forkedFromId, null);
+    const { rounds } = transcripts.timing;
+    assert.deepEqual(rounds.map((r) => r.inherited), [false, false, false]);
+    const [first, result, last] = rounds;
+    assert.doesNotMatch(JSON.stringify([first, last]), /1\.24/);
+    assert.match(result.request, lang === 'zh' ? /抓取红块耗时/ : /time.*red block/);
+    assert.match(result.reply, lang === 'zh' ? /耗时 1\.24 秒/ : /1\.24 seconds/);
+    const file = layout.turnSummaries[result.id].artifacts[0];
+    assert.equal(file.target, 'demo/grip-times.csv');
+    assert.equal(file.turnId, result.id);
+    assert.equal(file.evidence, result.reply);
+  }
 });
 
 test('the LanderPi clip, renders and model credits ship with the example', () => {
